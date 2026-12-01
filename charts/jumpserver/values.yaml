@@ -283,17 +283,20 @@ chen:
 
   env: []
 
+  # httpGet.path is chosen by the template from .Chart.AppVersion when left empty:
+  #   < v5.2.0 (Java chen):  liveness /chen/healthy, readiness /chen/healthy
+  #   >= v5.2.0 (chen-go):   liveness /healthy,      readiness /ready
   livenessProbe:
     initialDelaySeconds: 60
     failureThreshold: 3
     timeoutSeconds: 5
     httpGet:
-      path: /healthy
+      path: ""
       port: web
 
   readinessProbe:
     httpGet:
-      path: /ready
+      path: ""
       port: web
 
   podSecurityContext: {}
