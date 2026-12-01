@@ -8,6 +8,17 @@
 {{- $imageTag := $.Chart.AppVersion }}
 {{- $imageSuffix := $.Values.xpack.enabled | ternary "ee" "ce" }}
 {{- $imageWithTag := printf "%s/%s/%s:%s-%s" $registryName $imageOwner $imageName $imageTag $imageSuffix | quote }}
+{{- $chenGo := semverCompare ">=5.2.0-0" $imageTag }}
+{{- $livenessProbe := .livenessProbe }}
+{{- if and $livenessProbe $livenessProbe.httpGet (not $livenessProbe.httpGet.path) }}
+{{- $livenessProbe = deepCopy $livenessProbe }}
+{{- $_ := set $livenessProbe.httpGet "path" ($chenGo | ternary "/healthy" "/chen/healthy") }}
+{{- end }}
+{{- $readinessProbe := .readinessProbe }}
+{{- if and $readinessProbe $readinessProbe.httpGet (not $readinessProbe.httpGet.path) }}
+{{- $readinessProbe = deepCopy $readinessProbe }}
+{{- $_ := set $readinessProbe.httpGet "path" ($chenGo | ternary "/ready" "/chen/healthy") }}
+{{- end }}
 
 apiVersion: apps/v1
 kind: Deployment
@@ -85,9 +96,9 @@ spec:
               containerPort: {{ .service.web.port }}
               protocol: TCP
           livenessProbe:
-            {{- toYaml .livenessProbe | nindent 12 }}
+            {{- toYaml $livenessProbe | nindent 12 }}
           readinessProbe:
-            {{- toYaml .readinessProbe | nindent 12 }}
+            {{- toYaml $readinessProbe | nindent 12 }}
           resources:
             {{- toYaml .resources | nindent 12 }}
           volumeMounts:
