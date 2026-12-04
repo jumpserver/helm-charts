@@ -3,7 +3,7 @@
 {{- $secret := include "jumpserver.licenseSecret" . }}
 {{- $registry := .Values.global.imageRegistry | default .Values.core.image.registry }}
 {{- $owner := .Values.global.imageOwner | default "jumpserver" }}
-{{- $image := printf "%s/%s/jdmc-license:%s-ee" $registry $owner .Chart.AppVersion }}
+{{- $image := printf "%s/%s/jdmc:%s-ee" $registry $owner .Chart.AppVersion }}
 {{- if not .Values.xpack.licenseExistingSecret }}
 {{- $existing := lookup "v1" "Secret" .Release.Namespace $secret }}
 apiVersion: v1

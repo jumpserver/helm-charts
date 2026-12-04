@@ -176,7 +176,7 @@ kubectl -n jumpserver port-forward svc/jms-k8s-jumpserver-jms-koko 2222:2222
 
 ### ServiceAccount
 
-啟用 `xpack.enabled=true` 時請部署配套 V5 映像。獨立的 JDMC 授權容器透過 HTTPS 9898 提供原有單一登入和授權功能。只有 JDMC 的專用 ServiceAccount 讀取目前的 Namespace。安裝者需要建立 ClusterRole 和 ClusterRoleBinding 的權限。Core 與 Celery 的初始化容器解析 `jdmc.host.internal`。可設定 `xpack.licenseImage` 和 `xpack.licenseExistingClaim`。預設建立 1 GiB 獨立卷，解除安裝後保留。Helm 升級時透過 lookup 沿用原 Secret。離線渲染及 GitOps 請設定 `xpack.licenseExistingSecret`，欄位為 `callback-ca.crt`、`tls.crt`、`tls.key`、`session-secret`、`enrollment-secret`、`node-name`、`port`，憑證 SAN 為 `jdmc.host.internal`，連接埠為 9898。
+啟用 `xpack.enabled=true` 時請部署配套 V5 映像。主機安裝程式從共用的 `jdmc` 映像擷取 `/dist`，K8s 使用映像預設進入點啟動授權服務。獨立的 JDMC 授權容器透過 HTTPS 9898 提供原有單一登入和授權功能。只有 JDMC 的專用 ServiceAccount 讀取目前的 Namespace。安裝者需要建立 ClusterRole 和 ClusterRoleBinding 的權限。Core 與 Celery 的初始化容器解析 `jdmc.host.internal`。可設定 `xpack.licenseImage` 和 `xpack.licenseExistingClaim`。預設建立 1 GiB 獨立卷，解除安裝後保留。Helm 升級時透過 lookup 沿用原 Secret。離線渲染及 GitOps 請設定 `xpack.licenseExistingSecret`，欄位為 `callback-ca.crt`、`tls.crt`、`tls.key`、`session-secret`、`enrollment-secret`、`node-name`、`port`，憑證 SAN 為 `jdmc.host.internal`，連接埠為 9898。
 
 | 參數 | 描述 | 預設值 |
 | --- | --- | --- |

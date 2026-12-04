@@ -176,7 +176,7 @@ With `service.type=NodePort`, the chart uses the Service port directly as `nodeP
 
 ### ServiceAccount
 
-With `xpack.enabled=true`, deploy matching V5 images. One license-only JDMC serves the original HTTPS/SSO flow on port 9898. Only its ServiceAccount can get the release Namespace for machine identity. Core and Celery resolve `jdmc.host.internal` in an init container. The installer needs ClusterRole and ClusterRoleBinding creation rights. Override `xpack.licenseImage` or `xpack.licenseExistingClaim` as needed. A dedicated 1 GiB PVC is retained on uninstall. Helm reuses the generated Secret on upgrade via lookup. Offline renders and GitOps should set `xpack.licenseExistingSecret` (keys: `callback-ca.crt`, `tls.crt`, `tls.key`, `session-secret`, `enrollment-secret`, `node-name`, `port`; certificate SAN `jdmc.host.internal`, port 9898).
+With `xpack.enabled=true`, deploy matching V5 images. The shared `jdmc` image starts the license server by default. The host installer extracts `/dist` separately. One license-only JDMC serves the original HTTPS/SSO flow on port 9898. Only its ServiceAccount can get the release Namespace for machine identity. Core and Celery resolve `jdmc.host.internal` in an init container. The installer needs ClusterRole and ClusterRoleBinding creation rights. Override `xpack.licenseImage` or `xpack.licenseExistingClaim` as needed. A dedicated 1 GiB PVC is retained on uninstall. Helm reuses the generated Secret on upgrade via lookup. Offline renders and GitOps should set `xpack.licenseExistingSecret` (keys: `callback-ca.crt`, `tls.crt`, `tls.key`, `session-secret`, `enrollment-secret`, `node-name`, `port`; certificate SAN `jdmc.host.internal`, port 9898).
 
 | Value | Description | Default |
 | --- | --- | --- |

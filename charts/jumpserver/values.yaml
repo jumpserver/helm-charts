@@ -370,7 +370,7 @@ chen:
 xpack:
   enabled: false
   # Optional full image reference for the license-only JDMC service.
-  # Defaults to <registry>/<owner>/jdmc-license:<appVersion>-ee.
+  # Defaults to <registry>/<owner>/jdmc:<appVersion>-ee.
   licenseImage: ""
   # Supply a pre-provisioned identity for GitOps/offline rendering.
   licenseExistingSecret: ""
