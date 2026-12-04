@@ -252,3 +252,14 @@ Define JumpServer magnus ports.
 {{- define "jumpserver.magnus.oracle.port" -}}
 {{- default 15210 .Values.magnus.service.oracle.port -}}
 {{- end -}}
+
+{{/* A custom handler replaces the default HTTP handler when Helm merges values. */}}
+{{- define "jumpserver.healthProbe" -}}
+{{- $probe := deepCopy .probe -}}
+{{- if or $probe.exec $probe.tcpSocket $probe.grpc -}}
+  {{- $_ := unset $probe "httpGet" -}}
+{{- else if and .localOnly $probe.httpGet (eq $probe.httpGet.path "/api/health/") -}}
+  {{- $_ := set $probe.httpGet "path" "/web/health/" -}}
+{{- end -}}
+{{- toYaml $probe -}}
+{{- end -}}

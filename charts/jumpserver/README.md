@@ -176,6 +176,8 @@ With `service.type=NodePort`, the chart uses the Service port directly as `nodeP
 
 ### ServiceAccount
 
+With `xpack.enabled=true`, deploy matching V5 images. One license-only JDMC serves the original HTTPS/SSO flow on port 9898. Only its ServiceAccount can get the release Namespace for machine identity. Core and Celery resolve `jdmc.host.internal` in an init container. The installer needs ClusterRole and ClusterRoleBinding creation rights. Override `xpack.licenseImage` or `xpack.licenseExistingClaim` as needed. A dedicated 1 GiB PVC is retained on uninstall. Helm reuses the generated Secret on upgrade via lookup. Offline renders and GitOps should set `xpack.licenseExistingSecret` (keys: `callback-ca.crt`, `tls.crt`, `tls.key`, `session-secret`, `enrollment-secret`, `node-name`, `port`; certificate SAN `jdmc.host.internal`, port 9898).
+
 | Value | Description | Default |
 | --- | --- | --- |
 | `serviceAccount.create` | Whether to create a ServiceAccount | `false` |
@@ -207,7 +209,10 @@ The following parameters apply to most components. Replace `<component>` with th
 | `<component>.podSecurityContext` | Pod security context | `{}` |
 | `<component>.securityContext` | Container security context; `koko` enables `privileged` by default | see `values.yaml` |
 | `<component>.livenessProbe` | Liveness probe | see `values.yaml` |
-| `<component>.readinessProbe` | Readiness probe; only `chen` configures it in `values.yaml` by default; `facelive` and `nec` do not render it | see `values.yaml` |
+| `core.minReadySeconds` | Seconds Core must stay ready before it counts as available | `5` |
+| `core.preStopDelaySeconds` | Seconds Core keeps serving during termination for endpoint updates. Set to 0 to disable. | `5` |
+| `core.startupProbe` | Core startup probe, up to 5 minutes by default | see `values.yaml` |
+| `<component>.readinessProbe` | Readiness probe for Core, Web and Chen. Web checks Core when enabled and falls back to its local endpoint when Core is disabled. | see `values.yaml` |
 | `<component>.nodeSelector` | Node selector | `{}` |
 | `<component>.tolerations` | Tolerations | `[]` |
 | `<component>.affinity` | Affinity rules | `{}` |

@@ -25,6 +25,7 @@ metadata:
     {{- toYaml .labels | nindent 4 }}
 spec:
   replicas: {{ .replicaCount }}
+  minReadySeconds: {{ .minReadySeconds }}
   selector:
     matchLabels:
       app.kubernetes.io/name: {{ include "jumpserver.name" $ }}
@@ -44,6 +45,9 @@ spec:
       serviceAccountName: {{ template "jumpserver.serviceAccountName" $ }}
       securityContext:
         {{- toYaml .podSecurityContext | nindent 8 }}
+      {{- if $.Values.xpack.enabled }}
+      {{- include "jumpserver.licenseInit" (dict "image" $imageWithTag "root" $) | nindent 6 }}
+      {{- end }}
       containers:
         - name: {{ $containerName }}
           securityContext:
@@ -124,13 +128,31 @@ spec:
             - name: web
               containerPort: {{ .service.web.port }}
               protocol: TCP
+          {{- if .preStopDelaySeconds }}
+          # Keep serving while the terminating endpoint leaves the Service.
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", {{ .preStopDelaySeconds | quote }}]
+          {{- end }}
+          {{- with .startupProbe }}
+          startupProbe:
+            {{- include "jumpserver.healthProbe" (dict "probe" .) | nindent 12 }}
+          {{- end }}
+          {{- with .livenessProbe }}
           livenessProbe:
-            {{- toYaml .livenessProbe | nindent 12 }}
+            {{- include "jumpserver.healthProbe" (dict "probe" .) | nindent 12 }}
+          {{- end }}
+          {{- with .readinessProbe }}
           readinessProbe:
-            {{- toYaml .readinessProbe | nindent 12 }}
+            {{- include "jumpserver.healthProbe" (dict "probe" .) | nindent 12 }}
+          {{- end }}
           resources:
             {{- toYaml .resources | nindent 12 }}
           volumeMounts:
+            {{- if $.Values.xpack.enabled }}
+            {{- include "jumpserver.licenseClientMounts" $ | nindent 12 }}
+            {{- end }}
             - mountPath: "/opt/jumpserver/data"
               name: "jms-core-data"
               {{- if .persistence.subPath }}
@@ -141,6 +163,9 @@ spec:
           {{- end }}
       restartPolicy: Always
       volumes:
+        {{- if $.Values.xpack.enabled }}
+        {{- include "jumpserver.licenseClientVolumes" $ | nindent 8 }}
+        {{- end }}
         - persistentVolumeClaim:
             {{- if .persistence.existingClaim }}
             claimName: {{ .persistence.existingClaim | quote }}

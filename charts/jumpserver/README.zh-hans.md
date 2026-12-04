@@ -176,6 +176,8 @@ kubectl -n jumpserver port-forward svc/jms-k8s-jumpserver-jms-koko 2222:2222
 
 ### ServiceAccount
 
+启用 `xpack.enabled=true` 时请部署配套 V5 镜像。独立的 JDMC 授权容器通过 HTTPS 9898 提供原有单点登录和授权功能。仅 JDMC 的专用 ServiceAccount 读取当前 Namespace。安装者需要创建 ClusterRole 和 ClusterRoleBinding 的权限。Core 与 Celery 的初始化容器解析 `jdmc.host.internal`。可设置 `xpack.licenseImage` 和 `xpack.licenseExistingClaim`。默认创建 1 GiB 独立卷，卸载后保留。Helm 升级时通过 lookup 复用原 Secret。离线渲染及 GitOps 请配置 `xpack.licenseExistingSecret`，包含 `callback-ca.crt`、`tls.crt`、`tls.key`、`session-secret`、`enrollment-secret`、`node-name`、`port`，证书 SAN 为 `jdmc.host.internal`，端口为 9898。
+
 | 参数 | 描述 | 默认值 |
 | --- | --- | --- |
 | `serviceAccount.create` | 是否创建 ServiceAccount | `false` |
@@ -207,7 +209,10 @@ kubectl -n jumpserver port-forward svc/jms-k8s-jumpserver-jms-koko 2222:2222
 | `<component>.podSecurityContext` | Pod 安全上下文 | `{}` |
 | `<component>.securityContext` | 容器安全上下文；`koko` 默认开启 `privileged` | 见 `values.yaml` |
 | `<component>.livenessProbe` | 存活探针 | 见 `values.yaml` |
-| `<component>.readinessProbe` | 就绪探针；默认仅 `chen` 在 `values.yaml` 中配置，`facelive` 和 `nec` 模板不会渲染该参数 | 见 `values.yaml` |
+| `core.minReadySeconds` | Core 持续就绪多少秒后计为可用 | `5` |
+| `core.preStopDelaySeconds` | Core 退出前继续服务的秒数，供 Service 更新端点。设为 0 可关闭。 | `5` |
+| `core.startupProbe` | Core 启动探针，默认最多等待 5 分钟 | 见 `values.yaml` |
+| `<component>.readinessProbe` | Core、Web 和 Chen 默认配置就绪探针。Web 在启用 Core 时检查 Core，关闭 Core 时检查本地接口。 | 见 `values.yaml` |
 | `<component>.nodeSelector` | 节点选择器 | `{}` |
 | `<component>.tolerations` | 污点容忍 | `[]` |
 | `<component>.affinity` | 亲和性配置 | `{}` |

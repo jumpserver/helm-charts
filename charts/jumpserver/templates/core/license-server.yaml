@@ -1,0 +1,132 @@
+{{- if and .Values.core.enabled .Values.xpack.enabled }}
+{{- $name := include "jumpserver.licenseName" . }}
+{{- $secret := include "jumpserver.licenseSecret" . }}
+{{- $registry := .Values.global.imageRegistry | default .Values.core.image.registry }}
+{{- $owner := .Values.global.imageOwner | default "jumpserver" }}
+{{- $image := printf "%s/%s/jdmc-license:%s-ee" $registry $owner .Chart.AppVersion }}
+{{- if not .Values.xpack.licenseExistingSecret }}
+{{- $existing := lookup "v1" "Secret" .Release.Namespace $secret }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $secret }}
+type: Opaque
+data:
+  {{- if $existing }}
+  {{- if ne (index $existing.metadata.annotations "meta.helm.sh/release-name") .Release.Name }}
+  {{- fail "JDMC secret belongs to another release. Configure xpack.licenseExistingSecret explicitly." }}
+  {{- end }}
+  {{- toYaml $existing.data | nindent 2 }}
+  {{- else }}
+  {{- $ca := genCA (printf "%s-ca" $name) 3650 }}
+  {{- $cert := genSignedCert "jdmc.host.internal" nil (list "jdmc.host.internal" $name) 3650 $ca }}
+  callback-ca.crt: {{ $ca.Cert | b64enc | quote }}
+  tls.crt: {{ $cert.Cert | b64enc | quote }}
+  tls.key: {{ $cert.Key | b64enc | quote }}
+  enrollment-secret: {{ randAlphaNum 64 | b64enc | quote }}
+  session-secret: {{ randAlphaNum 64 | b64enc | quote }}
+  node-name: {{ $name | b64enc | quote }}
+  port: {{ "9898" | b64enc | quote }}
+  {{- end }}
+---
+{{- end }}
+{{- if not .Values.xpack.licenseExistingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: {{ include "jumpserver.core.storageClass" . | trim | quote }}
+  resources:
+    requests:
+      storage: 1Gi
+---
+{{- end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: https
+      port: 9898
+      targetPort: https
+  selector:
+    app.kubernetes.io/name: jdmc-license
+    app.kubernetes.io/instance: {{ .Release.Name }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+spec:
+  # One writer and one in-memory store for the host protocol's one-time login.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: jdmc-license
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.jumpserver.org/name: jms_jdmc
+        app.kubernetes.io/name: jdmc-license
+        app.kubernetes.io/instance: {{ .Release.Name }}
+    spec:
+      serviceAccountName: {{ include "jumpserver.licenseServiceAccountName" . }}
+      automountServiceAccountToken: true
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        fsGroup: 65532
+        runAsNonRoot: true
+        runAsUser: 65532
+      containers:
+        - name: jms-jdmc
+          image: {{ .Values.xpack.licenseImage | default $image | quote }}
+          imagePullPolicy: {{ .Values.core.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: CORE_SERVICE
+              value: {{ printf "%s-jms-core:%v" (include "jumpserver.fullname" .) .Values.core.service.web.port | quote }}
+            - name: TZ
+              value: {{ (get (.Values.core.env | default dict) "TIME_ZONE") | default "Asia/Shanghai" | quote }}
+          ports:
+            - name: https
+              containerPort: 9898
+          readinessProbe:
+            httpGet: {scheme: HTTPS, port: https, path: /ready}
+            periodSeconds: 5
+          volumeMounts:
+            - name: license
+              mountPath: /data/jdmc/data/media/license
+            - name: identity
+              mountPath: /data/jdmc/config
+              readOnly: true
+      volumes:
+        - name: license
+          persistentVolumeClaim:
+            claimName: {{ .Values.xpack.licenseExistingClaim | default $name }}
+        - name: identity
+          secret:
+            secretName: {{ $secret }}
+            defaultMode: 0440
+            items:
+              - {key: enrollment-secret, path: core/enrollment-secret}
+              - {key: node-name, path: core/node-name}
+              - {key: tls.crt, path: tls/tls.crt}
+              - {key: tls.key, path: tls/tls.key}
+              - {key: session-secret, path: tls/session-secret}
+{{- end }}

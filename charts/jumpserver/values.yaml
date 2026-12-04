@@ -100,8 +100,29 @@ core:
     ## Django CSRF_TRUSTED_ORIGINS need to be set to the domain name of the jumpserver (https://docs.jumpserver.org/zh/v3/installation/upgrade_notice/)
     # DOMAINS: "demo.jumpserver.org:443, 172.17.200.11:80"
 
+  # Let endpoint updates propagate before replacing the previous Core Pod.
+  minReadySeconds: 5
+  # Included in the termination grace period. Set to 0 to disable.
+  preStopDelaySeconds: 5
+
+  # Allow up to five minutes for migrations and Gunicorn startup.
+  startupProbe:
+    periodSeconds: 5
+    failureThreshold: 60
+    timeoutSeconds: 5
+    httpGet:
+      path: /api/health/
+      port: web
+
+  readinessProbe:
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 2
+    httpGet:
+      path: /api/health/
+      port: web
+
   livenessProbe:
-    initialDelaySeconds: 90
     failureThreshold: 3
     timeoutSeconds: 5
     httpGet:
@@ -348,6 +369,13 @@ chen:
 
 xpack:
   enabled: false
+  # Optional full image reference for the license-only JDMC service.
+  # Defaults to <registry>/<owner>/jdmc-license:<appVersion>-ee.
+  licenseImage: ""
+  # Supply a pre-provisioned identity for GitOps/offline rendering.
+  licenseExistingSecret: ""
+  # Defaults to a dedicated 1Gi claim using the Core storage class.
+  licenseExistingClaim: ""
 
 magnus:
   enabled: true
@@ -843,12 +871,22 @@ web:
     # USE_LB: 0, then nginx use 'proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for'
     USE_LB: 0
 
+  # Check the upstream only for readiness. Without Core, use /web/health/.
+  readinessProbe:
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 2
+    httpGet:
+      path: /api/health/
+      port: web
+
+  # Keep Nginx running while Core is unavailable.
   livenessProbe:
     initialDelaySeconds: 10
     failureThreshold: 3
     timeoutSeconds: 5
     httpGet:
-      path: /api/health/
+      path: /web/health/
       port: web
 
   podSecurityContext: {}

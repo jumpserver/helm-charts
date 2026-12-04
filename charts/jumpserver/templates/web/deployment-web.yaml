@@ -52,13 +52,22 @@ spec:
             - name: web
               containerPort: {{ .service.web.port }}
               protocol: TCP
+          {{- with .livenessProbe }}
           livenessProbe:
-            {{- toYaml .livenessProbe | nindent 12 }}
+            {{- include "jumpserver.healthProbe" (dict "probe" .) | nindent 12 }}
+          {{- end }}
+          {{- with .readinessProbe }}
           readinessProbe:
-            {{- toYaml .readinessProbe | nindent 12 }}
+            {{- include "jumpserver.healthProbe" (dict "probe" . "localOnly" (not $.Values.core.enabled)) | nindent 12 }}
+          {{- end }}
           resources:
             {{- toYaml .resources | nindent 12 }}
           volumeMounts:
+            {{- if and $.Values.xpack.enabled $.Values.core.enabled }}
+            - name: jdmc-ca
+              mountPath: /etc/nginx/jdmc
+              readOnly: true
+            {{- end }}
             - mountPath: "/etc/nginx/sites-enabled/jms.conf"
               name: "jms-web-config"
               subPath: "default.conf"
@@ -77,6 +86,13 @@ spec:
           {{- end }}
       restartPolicy: Always
       volumes:
+        {{- if and $.Values.xpack.enabled $.Values.core.enabled }}
+        - name: jdmc-ca
+          secret:
+            secretName: {{ include "jumpserver.licenseSecret" $ }}
+            items:
+              - {key: callback-ca.crt, path: callback-ca.crt}
+        {{- end }}
         - configMap:
             name: '{{ include "jumpserver.fullname" $ }}-jms-web'
           name: "jms-web-config"
