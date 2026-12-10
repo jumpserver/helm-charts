@@ -1,0 +1,23 @@
+# Single-node overlay. Import the seven EE images first and supply the
+# database, Redis, domain and Core secrets in a separate values file.
+global:
+  imageTag: v5.3.0-rc13
+  imagePullPolicy: Never
+  storageClass: local-path
+xpack:
+  enabled: true
+ingress:
+  enabled: false
+core:
+  persistence: &local
+    accessModes: [ReadWriteOnce]
+web:
+  persistence: *local
+koko:
+  persistence: *local
+razor:
+  persistence: *local
+video:
+  persistence: *local
+xrdp:
+  persistence: *local

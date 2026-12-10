@@ -11,7 +11,7 @@ The Installation is Complete.
   ╚█████╔╝╚██████╔╝██║ ╚═╝ ██║██║     ███████║███████╗██║  ██║ ╚████╔╝ ███████╗██║  ██║
    ╚════╝  ╚═════╝ ╚═╝     ╚═╝╚═╝     ╚══════╝╚══════╝╚═╝  ╚═╝  ╚═══╝  ╚══════╝╚═╝  ╚═╝
 
-                                                                   Version: {{ .Chart.AppVersion }}
+                                                                   Version: {{ include "jumpserver.imageTag" . }}
 
 1. Web access:
 {{- if .Values.ingress.enabled }}

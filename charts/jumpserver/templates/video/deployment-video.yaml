@@ -1,11 +1,11 @@
-{{- if .Values.xpack.enabled }}
+{{- if and .Values.xpack.enabled .Values.video.enabled }}
 {{- with .Values.video }}
 {{- $fullName := include "jumpserver.fullname" $ }}
 {{- $containerName := "jms-video" }}
 {{- $registryName := $.Values.global.imageRegistry | default .image.registry }}
 {{- $imageOwner :=  $.Values.global.imageOwner | default "jumpserver" }}
 {{- $imageName := "video-worker" }}
-{{- $imageTag := $.Chart.AppVersion }}
+{{- $imageTag := include "jumpserver.imageTag" $ }}
 {{- $imageSuffix := $.Values.xpack.enabled | ternary "ee" "ce" }}
 {{- $imageWithTag := printf "%s/%s/%s:%s-%s" $registryName $imageOwner $imageName $imageTag $imageSuffix | quote }}
 
@@ -30,10 +30,7 @@ spec:
         app.kubernetes.io/instance: {{ $.Release.Name }}
         {{- toYaml .labels | nindent 8 }}
     spec:
-      {{- if $.Values.global.imagePullSecrets }}
-      imagePullSecrets:
-        {{ toYaml $.Values.global.imagePullSecrets }}
-      {{- end }}
+      {{- include "jumpserver.imagePullSecrets" $ | nindent 6 }}
       serviceAccountName: {{ template "jumpserver.serviceAccountName" $ }}
       securityContext:
         {{- toYaml .podSecurityContext | nindent 8 }}
@@ -42,7 +39,7 @@ spec:
           securityContext:
             {{- toYaml .securityContext | nindent 12 }}
           image: {{ $imageWithTag }}
-          imagePullPolicy: {{ .image.pullPolicy | quote }}
+          imagePullPolicy: {{ $.Values.global.imagePullPolicy | default .image.pullPolicy | quote }}
           env:
             - name: CORE_HOST
               value: "http://{{ $fullName }}-jms-core:{{ $.Values.core.service.web.port }}"
@@ -89,7 +86,7 @@ spec:
           livenessProbe:
             {{- toYaml .livenessProbe | nindent 12 }}
           readinessProbe:
-            {{- toYaml .readinessProbe | nindent 12 }}
+            {{- toYaml (.readinessProbe | default .livenessProbe) | nindent 12 }}
           resources:
             {{- toYaml .resources | nindent 12 }}
           volumeMounts:

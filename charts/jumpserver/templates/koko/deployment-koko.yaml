@@ -5,7 +5,7 @@
 {{- $registryName := $.Values.global.imageRegistry | default .image.registry }}
 {{- $imageOwner :=  $.Values.global.imageOwner | default "jumpserver" }}
 {{- $imageName := "koko" }}
-{{- $imageTag := $.Chart.AppVersion }}
+{{- $imageTag := include "jumpserver.imageTag" $ }}
 {{- $imageSuffix := $.Values.xpack.enabled | ternary "ee" "ce" }}
 {{- $imageWithTag := printf "%s/%s/%s:%s-%s" $registryName $imageOwner $imageName $imageTag $imageSuffix | quote }}
 
@@ -30,10 +30,7 @@ spec:
         app.kubernetes.io/instance: {{ $.Release.Name }}
         {{- toYaml .labels | nindent 8 }}
     spec:
-      {{- if $.Values.global.imagePullSecrets }}
-      imagePullSecrets:
-        {{ toYaml $.Values.global.imagePullSecrets }}
-      {{- end }}
+      {{- include "jumpserver.imagePullSecrets" $ | nindent 6 }}
       serviceAccountName: {{ template "jumpserver.serviceAccountName" $ }}
       securityContext:
         {{- toYaml .podSecurityContext | nindent 8 }}
@@ -42,8 +39,14 @@ spec:
           securityContext:
             {{- toYaml .securityContext | nindent 12 }}
           image: {{ $imageWithTag }}
-          imagePullPolicy: {{ .image.pullPolicy | quote }}
+          imagePullPolicy: {{ $.Values.global.imagePullPolicy | default .image.pullPolicy | quote }}
           ports:
+            {{- if .kaelEnabled }}
+            - name: kael
+              containerPort: {{ .service.kael.port }}
+            {{- end }}
+            - name: proxy
+              containerPort: {{ .service.proxy.port }}
             - name: web
               containerPort: {{ .service.web.port }}
               protocol: TCP
@@ -61,8 +64,24 @@ spec:
               value: {{ .service.ssh.port | quote }}
             - name: HTTPD_PORT
               value: {{ .service.web.port | quote }}
+            - name: KAEL_ENABLED
+              value: {{ .kaelEnabled | ternary "1" "0" | quote }}
+            - name: KAEL_HTTP_PORT
+              value: {{ .service.kael.port | quote }}
+            - name: WEB_PROXY_PORT
+              value: {{ .service.proxy.port | quote }}
+            {{- if and $.Values.xpack.enabled $.Values.video.enabled (not (hasKey .env "VIDEO_WORKER_HOST")) }}
+            - name: VIDEO_WORKER_HOST
+              value: "http://{{ $fullName }}-jms-video:{{ $.Values.video.service.web.port }}"
+            {{- end }}
+            {{- if not $.Values.xpack.enabled }}
+            - name: ENABLE_VIDEO_WORKER
+              value: "false"
+            {{- end }}
+            {{- if not (hasKey .env "REUSE_CONNECTION") }}
             - name: REUSE_CONNECTION
               value: "false"
+            {{- end }}
             - name: SHARE_ROOM_TYPE
               value: "redis"
             {{- if include "jumpserver.sentinel.hosts" $ }}
@@ -89,14 +108,16 @@ spec:
             - name: REDIS_PASSWORD
               value: {{ include "jumpserver.redis.password" $ | quote }}
             {{- end }}
-            {{- range $key, $val := .env }}
+            {{- $env := omit .env "KAEL_ENABLED" "KAEL_HTTP_PORT" "WEB_PROXY_PORT" }}
+            {{- if not $.Values.xpack.enabled }}{{- $_ := unset $env "ENABLE_VIDEO_WORKER" }}{{- end }}
+            {{- range $key, $val := $env }}
             - name: {{ $key }}
               value: {{ $val | quote }}
             {{- end }}
           livenessProbe:
             {{- toYaml .livenessProbe | nindent 12 }}
           readinessProbe:
-            {{- toYaml .readinessProbe | nindent 12 }}
+            {{- toYaml (.readinessProbe | default .livenessProbe) | nindent 12 }}
           resources:
             {{- toYaml .resources | nindent 12 }}
           volumeMounts:
@@ -105,9 +126,17 @@ spec:
               {{- if .persistence.subPath }}
               subPath: {{ .persistence.subPath | quote }}
               {{- end }}
+            {{- if .kaelEnabled }}
+            - name: kael-data
+              mountPath: /opt/kael/data
+              {{- with .kaelPersistence.subPath }}
+              subPath: {{ . | quote }}
+              {{- end }}
+            {{- end }}
           {{- with .volumeMounts }}
             {{- toYaml . | nindent 12 }}
           {{- end }}
+      terminationGracePeriodSeconds: {{ .terminationGracePeriodSeconds }}
       restartPolicy: Always
       volumes:
         - persistentVolumeClaim:
@@ -117,6 +146,11 @@ spec:
             claimName: '{{ $fullName }}-jms-koko-data'
             {{- end }}
           name: "jms-koko-data"
+        {{- if .kaelEnabled }}
+        - name: kael-data
+          persistentVolumeClaim:
+            claimName: {{ .kaelPersistence.existingClaim | default (printf "%s-jms-kael-data" $fullName) | quote }}
+        {{- end }}
       {{- with .volumes }}
         {{- tpl (toYaml .) $ | nindent 8 }}
       {{- end }}

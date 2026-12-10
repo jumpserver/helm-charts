@@ -1,4 +1,4 @@
-{{- if and .Values.xpack.enabled (not .Values.video.persistence.existingClaim)}}
+{{- if and .Values.xpack.enabled .Values.video.enabled (not .Values.video.persistence.existingClaim)}}
 {{- with .Values.video }}
 {{- $fullName := include "jumpserver.fullname" $ }}
 

@@ -1,4 +1,4 @@
-{{- if .Values.xpack.enabled }}
+{{- if and .Values.xpack.enabled .Values.razor.enabled }}
 {{- with .Values.razor }}
 {{- $fullName := include "jumpserver.fullname" $ }}
 
@@ -20,11 +20,23 @@ spec:
       name: web
     - port: {{ .service.rdp.port }}
       targetPort: rdp
-      {{- if eq .service.type "NodePort" }}
-      nodePort: {{ .service.rdp.port }}
+      {{- if and (eq .service.type "NodePort") .service.rdp.nodePort }}
+      nodePort: {{ .service.rdp.nodePort }}
       {{- end }}
       protocol: TCP
       name: rdp
+    - port: {{ .service.magnus.port }}
+      targetPort: magnus
+      name: magnus
+      {{- if and (eq .service.type "NodePort") .service.magnus.nodePort }}
+      nodePort: {{ .service.magnus.nodePort }}
+      {{- end }}
+    - port: {{ .service.vnc.port }}
+      targetPort: vnc
+      name: vnc
+      {{- if and (eq .service.type "NodePort") .service.vnc.nodePort }}
+      nodePort: {{ .service.vnc.nodePort }}
+      {{- end }}
   sessionAffinity: ClientIP
   sessionAffinityConfig:
     clientIP:

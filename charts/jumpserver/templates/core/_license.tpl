@@ -13,27 +13,26 @@
 {{/* The host client pins jdmc.host.internal. Resolve the ClusterIP once per
      Pod, retaining kubelet's own entries. No host network or host files. */}}
 {{- define "jumpserver.licenseInit" -}}
-initContainers:
-  - name: jdmc-address
-    image: {{ .image }}
-    imagePullPolicy: {{ .root.Values.core.image.pullPolicy }}
-    command: ["python", "-c"]
-    args:
-      - |
-        import pathlib, socket
-        addresses = socket.getaddrinfo("{{ include "jumpserver.licenseName" .root }}", 9898, type=socket.SOCK_STREAM)
-        hosts = pathlib.Path("/etc/hosts").read_text().rstrip() + "\n"
-        hosts += "".join(f"{addr[4][0]} jdmc.host.internal\n" for addr in addresses)
-        pathlib.Path("/jdmc-hosts/hosts").write_text(hosts)
-    securityContext:
-      allowPrivilegeEscalation: false
-      capabilities:
-        drop: ["ALL"]
-      runAsNonRoot: true
-      runAsUser: 65532
-    volumeMounts:
-      - name: jdmc-hosts
-        mountPath: /jdmc-hosts
+- name: jdmc-address
+  image: {{ .image }}
+  imagePullPolicy: {{ .root.Values.global.imagePullPolicy | default .root.Values.core.image.pullPolicy }}
+  command: ["python", "-c"]
+  args:
+    - |
+      import pathlib, socket
+      addresses = socket.getaddrinfo("{{ include "jumpserver.licenseName" .root }}", 9898, type=socket.SOCK_STREAM)
+      hosts = pathlib.Path("/etc/hosts").read_text().rstrip() + "\n"
+      hosts += "".join(f"{addr[4][0]} jdmc.host.internal\n" for addr in addresses)
+      pathlib.Path("/jdmc-hosts/hosts").write_text(hosts)
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+    runAsNonRoot: true
+    runAsUser: 65532
+  volumeMounts:
+    - name: jdmc-hosts
+      mountPath: /jdmc-hosts
 {{- end -}}
 
 {{- define "jumpserver.licenseClientMounts" -}}

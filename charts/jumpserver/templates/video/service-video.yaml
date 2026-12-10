@@ -1,4 +1,4 @@
-{{- if .Values.xpack.enabled }}
+{{- if and .Values.xpack.enabled .Values.video.enabled }}
 {{- with .Values.video }}
 {{- $fullName := include "jumpserver.fullname" $ }}
 

@@ -1,0 +1,23 @@
+{{- /* The bundled processes still use independent data directories. */ -}}
+{{- range $id, $parent := dict "kael" "koko" "magnus" "razor" "nec" "razor" }}
+{{- $component := index $.Values $parent }}
+{{- $p := include "jumpserver.bundledPersistence" (dict "root" $ "id" $id "parent" $parent) | fromYaml }}
+{{- $enabled := ternary $.Values.koko.kaelEnabled $.Values.xpack.enabled (eq $id "kael") }}
+{{- if and $component.enabled $enabled (not $p.existingClaim) }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "jumpserver.fullname" $ }}-jms-{{ $id }}-data
+  labels:
+    {{- include "jumpserver.labels" $ | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  storageClassName: {{ $.Values.global.storageClass | default $p.storageClassName | default $component.persistence.storageClassName | quote }}
+  accessModes: {{ $p.accessModes | default $component.persistence.accessModes | toJson }}
+  resources:
+    requests:
+      storage: {{ $p.size | quote }}
+{{- end }}
+{{- end }}

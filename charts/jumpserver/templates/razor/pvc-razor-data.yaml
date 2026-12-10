@@ -1,4 +1,4 @@
-{{- if and .Values.xpack.enabled (not .Values.razor.persistence.existingClaim)}}
+{{- if and .Values.xpack.enabled .Values.razor.enabled (not .Values.razor.persistence.existingClaim)}}
 {{- with .Values.razor }}
 {{- $fullName := include "jumpserver.fullname" $ }}
 

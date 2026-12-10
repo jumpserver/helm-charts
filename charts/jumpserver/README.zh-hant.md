@@ -13,22 +13,32 @@
 | 元件 | 說明 | 預設部署 | 預設連接埠 | 預設持久化 |
 | --- | --- | --- | --- | --- |
 | `core` | 核心服務：API、認證、授權、審計與非同步任務（celery） | 是 | `web: 8080` | 100Gi |
-| `koko` | 通用協議連線與代理元件，並內建 guacd 提供圖形工作階段 | 是 | `web: 5000`、`ssh: 2222` | 10Gi |
-| `chen` | Web 資料庫連線元件 | 是 | `web: 8082` | 10Gi |
+| `koko` | 通用協議連線與代理元件，並內建 guacd 提供圖形工作階段 | 是 | `web: 5000`、`ssh: 2222`, `proxy: 5001`, `kael: 8083` | 10Gi + 10Gi (Kael) |
+| `ansibleExecutor` | Ansible | `ansibleExecutor.enabled` | `ssh: 2222` | 1Gi |
 | `web` | Web 閘道器與靜態資源（nginx），Ingress 指向該服務 | 是 | `web: 80` | 1Gi |
-| `magnus` | 企業版資料庫協議代理 | 需 `xpack.enabled` | `web: 8088` 及資料庫連接埠 | 10Gi |
-| `razor` | 企業版 RDP 協議代理 | 需 `xpack.enabled` | `web: 8084`、`rdp: 3389` | 50Gi |
-| `video` | 企業版工作階段錄影轉碼 | 需 `xpack.enabled` | `web: 9000` | 50Gi |
-| `facelive` | 企業版 FaceLive 元件 | 需 `xpack.enabled` 且 `facelive.enabled` | `web: 9999` | 10Gi |
-| `nec` | 企業版 VNC 協議代理 | 需 `xpack.enabled` 且 `nec.enabled` | `web: 8085`、`vnc: 15900` | 10Gi |
-| `xrdp` | 企業版 XRDP 元件 | 需 `xpack.enabled` | `rdp: 3390` | 50Gi |
+| `razor` | 企業版 RDP 協議代理 | 需 `xpack.enabled` + `razor.enabled` | `web: 8084`、`rdp: 3389`, `magnus: 5525`, `vnc: 15900` | 50Gi + 2 × 10Gi |
+| `video` | 企業版工作階段錄影轉碼 | 需 `xpack.enabled` + `video.enabled` | `web: 9000` | 50Gi |
+| `jdmc` | 授權服務 | `xpack.enabled` + `core.enabled` | `https: 9898` | 1Gi |
+| `xrdp` | 企業版 XRDP 元件 | 需 `xpack.enabled` + `xrdp.enabled` | `rdp: 3390` | 50Gi |
 
 關於版本類型：
 
-- `xpack.enabled=false`（預設）：使用 `-ce` 映像，僅部署 `core`、`koko`、`chen`、`web`。
+- `xpack.enabled=false`（預設）：部署 `core`、`koko`、`ansibleExecutor`、`web`。
 - `xpack.enabled=true`：使用 `-ee` 映像，並部署企業版元件，需要有效的企業版授權。
-- `magnus`、`razor`、`video`、`xrdp` 僅由 `xpack.enabled` 控制，元件自身的 `enabled` 目前不會生效；`facelive` 和 `nec` 還需各自 `enabled: true`。
+- `razor.enabled=true`, `video.enabled=true`, `xrdp.enabled=false`
 - 從 v5 起，圖形工作階段已合併到 Koko，不再部署獨立 Lion。
+
+### 合併元件升級說明
+
+Core 使用 `start all` 同時執行 Web 和 Celery。升級前請等待工作完成，依合併後的負載分配資源。檢查後將 Celery 設定移至 Core，避免將舊 Worker 的特權設定套用至 Web。Koko 提供 `/koko/chen/` 和 `/koko/lion/`，`koko.kaelEnabled` 控制 Kael 和 `/kael/` 代理。Magnus 和 NEC 已併入 Razor，請將用戶端調整為 Razor Service 的 5525 和 15900 連接埠。兩者沿用原 PVC 名稱。升級前備份自訂磁碟區，將設定移至 `razor.magnusPersistence` 和 `razor.necPersistence`。若保留舊的持久化設定，舊值優先。獨立 Chen 和 FaceLive 的資料不會自動遷移。
+
+內建 Ansible 執行器使用保留的 PVC 儲存身分檔案。請保護該磁碟區，並使用支援 POSIX 權限的儲存。Core 僅以唯讀方式掛載用戶端目錄。叢集網路外掛支援 NetworkPolicy 時，僅允許 Core 存取執行器。使用外部執行器時設定 `ansibleExecutor.enabled=false`，另在 Core 設定地址和用戶端掛載。該開關不會改變 JumpServer 頁面中儲存的執行後端。
+
+離線安裝前，在每個候選節點匯入映像。`global.imageTag` 填入不含版本類型後綴的標籤，執行器直接使用此標籤。設定 `global.imagePullPolicy=Never` 可禁止拉取。單節點範例關閉了 Ingress，資料庫、Redis 和 Core 參數需另外提供。
+
+```bash
+helm template jms ./charts/jumpserver -f site.yaml -f examples/rc13-k3s.yaml
+```
 
 ## 環境要求
 
@@ -120,7 +130,7 @@ kubectl -n jumpserver port-forward svc/jms-k8s-jumpserver-jms-koko 2222:2222
 
 ### 關於 NodePort
 
-目前模板在 `service.type=NodePort` 時，會對渲染 `nodePort` 的連接埠直接使用 Service 連接埠作為 `nodePort`（如 Web 的 `80`、Koko SSH 的 `2222`）。這些預設連接埠不在 Kubernetes 預設 NodePort 範圍 `30000-32767` 內，直接啟用會安裝失敗。如需 NodePort，請同時把連接埠調整到該範圍，並確認容器實際監聽連接埠與 Service 連接埠一致；生產環境推薦使用 Ingress 或 LoadBalancer。
+由 Kubernetes 自動分配 NodePort。需要固定連接埠時可設定 `koko.service.ssh.nodePort=30222`.
 
 ## 參數
 
@@ -176,7 +186,7 @@ kubectl -n jumpserver port-forward svc/jms-k8s-jumpserver-jms-koko 2222:2222
 
 ### ServiceAccount
 
-啟用 `xpack.enabled=true` 時請部署配套 V5 映像。主機安裝程式從共用的 `jdmc` 映像擷取 `/dist`，K8s 使用映像預設進入點啟動授權服務。獨立的 JDMC 授權容器透過 HTTPS 9898 提供原有單一登入和授權功能。只有 JDMC 的專用 ServiceAccount 讀取目前的 Namespace。安裝者需要建立 ClusterRole 和 ClusterRoleBinding 的權限。Core 與 Celery 的初始化容器解析 `jdmc.host.internal`。可設定 `xpack.licenseImage` 和 `xpack.licenseExistingClaim`。預設建立 1 GiB 獨立卷，解除安裝後保留。Helm 升級時透過 lookup 沿用原 Secret。離線渲染及 GitOps 請設定 `xpack.licenseExistingSecret`，欄位為 `callback-ca.crt`、`tls.crt`、`tls.key`、`session-secret`、`enrollment-secret`、`node-name`、`port`，憑證 SAN 為 `jdmc.host.internal`，連接埠為 9898。
+啟用 `xpack.enabled=true` 時請部署配套 V5 映像。主機安裝程式從共用的 `jdmc` 映像擷取 `/dist`，K8s 使用映像預設進入點啟動授權服務。獨立的 JDMC 授權容器透過 HTTPS 9898 提供原有單一登入和授權功能。只有 JDMC 的專用 ServiceAccount 讀取目前的 Namespace。安裝者需要建立 ClusterRole 和 ClusterRoleBinding 的權限。Core 的初始化容器解析 `jdmc.host.internal`。可設定 `xpack.licenseImage` 和 `xpack.licenseExistingClaim`。預設建立 1 GiB 獨立卷，解除安裝後保留。Helm 升級時透過 lookup 沿用原 Secret。離線渲染及 GitOps 請設定 `xpack.licenseExistingSecret`，欄位為 `callback-ca.crt`、`tls.crt`、`tls.key`、`session-secret`、`enrollment-secret`、`node-name`、`port`，憑證 SAN 為 `jdmc.host.internal`，連接埠為 9898。
 
 | 參數 | 描述 | 預設值 |
 | --- | --- | --- |
@@ -189,7 +199,7 @@ kubectl -n jumpserver port-forward svc/jms-k8s-jumpserver-jms-koko 2222:2222
 
 | 參數 | 描述 | 預設值 |
 | --- | --- | --- |
-| `<component>.enabled` | 是否部署該元件（`magnus`、`razor`、`video`、`xrdp` 除外） | `true` |
+| `<component>.enabled` | 部署元件 | `true` (XRDP `false`) |
 | `<component>.replicaCount` | 副本數 | `1` |
 | `<component>.labels` | 附加到資源的標籤 | 見 `values.yaml` |
 | `<component>.image.registry` | 映像倉庫，會被 `global.imageRegistry` 覆蓋（後者預設 `docker.io`） | 見 `values.yaml` |
@@ -259,7 +269,6 @@ core:
 
 > `web` 會掛載 `core` 的資料卷（`core.persistence`），請保持 `core.enabled=true`。
 
-`chen`、`magnus`、`razor`、`video`、`facelive`、`nec`、`xrdp` 的 `env` 同樣使用鍵值對格式，可參考 [JumpServer 環境變數說明文件](https://docs.fit2cloud.com/jumpserver/manual/ops/env/)。
 
 ## 從獨立 Lion 升級
 

@@ -1,11 +1,11 @@
-{{- if .Values.xpack.enabled }}
+{{- if and .Values.xpack.enabled .Values.xrdp.enabled }}
 {{- with .Values.xrdp }}
 {{- $fullName := include "jumpserver.fullname" $ }}
 
 apiVersion: v1
 kind: Service
 metadata:
-  name: "{{ $fullName }}-jm-xrdp"
+  name: "{{ $fullName }}-jms-xrdp"
   labels:
     {{- include "jumpserver.labels" $ | nindent 4 }}
     {{- toYaml .labels | nindent 4 }}
@@ -16,8 +16,8 @@ spec:
   ports:
     - port: {{ .service.rdp.port }}
       targetPort: rdp
-      {{- if eq .service.type "NodePort" }}
-      nodePort: {{ .service.rdp.port }}
+      {{- if and (eq .service.type "NodePort") .service.rdp.nodePort }}
+      nodePort: {{ .service.rdp.nodePort }}
       {{- end }}
       protocol: TCP
       name: rdp

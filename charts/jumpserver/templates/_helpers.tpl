@@ -39,7 +39,7 @@ app.kubernetes.io/name: {{ include "jumpserver.name" . }}
 helm.sh/chart: {{ include "jumpserver.chart" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- if .Chart.AppVersion }}
-app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+app.kubernetes.io/version: {{ include "jumpserver.imageTag" . | quote }}
 {{- end }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end -}}
@@ -157,22 +157,6 @@ Define JumpServer StorageClass.
 {{- end -}}
 {{- end -}}
 
-{{- define "jumpserver.magnus.storageClass" -}}
-{{- if .Values.global.storageClass }}
-{{- .Values.global.storageClass }}
-{{- else -}}
-{{- .Values.magnus.persistence.storageClassName -}}
-{{- end -}}
-{{- end -}}
-
-{{- define "jumpserver.chen.storageClass" -}}
-{{- if .Values.global.storageClass }}
-{{- .Values.global.storageClass }}
-{{- else -}}
-{{- .Values.chen.persistence.storageClassName -}}
-{{- end -}}
-{{- end -}}
-
 {{- define "jumpserver.razor.storageClass" -}}
 {{- if .Values.global.storageClass }}
 {{- .Values.global.storageClass }}
@@ -197,60 +181,12 @@ Define JumpServer StorageClass.
 {{- end -}}
 {{- end -}}
 
-{{- define "jumpserver.facelive.storageClass" -}}
-{{- if .Values.global.storageClass }}
-{{- .Values.global.storageClass }}
-{{- else -}}
-{{- .Values.facelive.persistence.storageClassName -}}
-{{- end -}}
-{{- end -}}
-
-{{- define "jumpserver.nec.storageClass" -}}
-{{- if .Values.global.storageClass }}
-{{- .Values.global.storageClass }}
-{{- else -}}
-{{- .Values.nec.persistence.storageClassName -}}
-{{- end -}}
-{{- end -}}
-
 {{- define "jumpserver.web.storageClass" -}}
 {{- if .Values.global.storageClass }}
 {{- .Values.global.storageClass }}
 {{- else -}}
 {{- .Values.web.persistence.storageClassName -}}
 {{- end -}}
-{{- end -}}
-
-{{/*
-Define JumpServer magnus ports.
-*/}}
-
-{{- define "jumpserver.magnus.mysql.port" -}}
-{{- default 33061 .Values.magnus.service.mysql.port -}}
-{{- end -}}
-
-{{- define "jumpserver.magnus.mariadb.port" -}}
-{{- default 33062 .Values.magnus.service.mariadb.port -}}
-{{- end -}}
-
-{{- define "jumpserver.magnus.redis.port" -}}
-{{- default 63790 .Values.magnus.service.redis.port -}}
-{{- end -}}
-
-{{- define "jumpserver.magnus.postgresql.port" -}}
-{{- default 54320 .Values.magnus.service.postgresql.port -}}
-{{- end -}}
-
-{{- define "jumpserver.magnus.sqlserver.port" -}}
-{{- default 14330 .Values.magnus.service.sqlserver.port -}}
-{{- end -}}
-
-{{- define "jumpserver.magnus.mongodb.port" -}}
-{{- default 27018 .Values.magnus.service.mongodb.port -}}
-{{- end -}}
-
-{{- define "jumpserver.magnus.oracle.port" -}}
-{{- default 15210 .Values.magnus.service.oracle.port -}}
 {{- end -}}
 
 {{/* A custom handler replaces the default HTTP handler when Helm merges values. */}}
@@ -262,4 +198,34 @@ Define JumpServer magnus ports.
   {{- $_ := set $probe.httpGet "path" "/web/health/" -}}
 {{- end -}}
 {{- toYaml $probe -}}
+{{- end -}}
+
+
+{{/* Keep appVersion as the default, including for the pre-install Job. */}}
+{{- define "jumpserver.imageTag" -}}
+{{- default .Chart.AppVersion .Values.global.imageTag | trimSuffix "-ee" | trimSuffix "-ce" -}}
+{{- end -}}
+
+{{- define "jumpserver.executorName" -}}
+{{- printf "%s-executor" (include "jumpserver.fullname" . | trunc 54 | trimSuffix "-") -}}
+{{- end -}}
+
+{{- define "jumpserver.imagePullSecrets" -}}
+{{- with .Values.global.imagePullSecrets }}
+imagePullSecrets:
+{{- range . }}
+  - name: {{ if kindIs "string" . }}{{ . | quote }}{{ else }}{{ .name | quote }}{{ end }}
+{{- end }}
+{{- end }}
+{{- end -}}
+
+{{/* Honor existing independent claim overrides when upgrading older releases. */}}
+{{- define "jumpserver.bundledPersistence" -}}
+{{- $parent := index .root.Values .parent -}}
+{{- $p := index $parent (printf "%sPersistence" .id) | deepCopy -}}
+{{- $legacy := index .root.Values .id | default dict -}}
+{{- if and (eq .parent "razor") $legacy.persistence -}}
+  {{- $p = mergeOverwrite $p $legacy.persistence -}}
+{{- end -}}
+{{- toYaml $p -}}
 {{- end -}}

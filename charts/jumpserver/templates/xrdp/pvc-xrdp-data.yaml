@@ -1,4 +1,4 @@
-{{- if and .Values.xpack.enabled (not .Values.xrdp.persistence.existingClaim)}}
+{{- if and .Values.xpack.enabled .Values.xrdp.enabled (not .Values.xrdp.persistence.existingClaim)}}
 {{- with .Values.xrdp }}
 {{- $fullName := include "jumpserver.fullname" $ }}
 

@@ -1,11 +1,13 @@
-{{- if .Values.xpack.enabled }}
+{{- if and .Values.xpack.enabled .Values.razor.enabled }}
 {{- with .Values.razor }}
 {{- $fullName := include "jumpserver.fullname" $ }}
+{{- $magnus := include "jumpserver.bundledPersistence" (dict "root" $ "id" "magnus" "parent" "razor") | fromYaml }}
+{{- $nec := include "jumpserver.bundledPersistence" (dict "root" $ "id" "nec" "parent" "razor") | fromYaml }}
 {{- $containerName := "jms-razor" }}
 {{- $registryName := $.Values.global.imageRegistry | default .image.registry }}
 {{- $imageOwner :=  $.Values.global.imageOwner | default "jumpserver" }}
 {{- $imageName := "razor" }}
-{{- $imageTag := $.Chart.AppVersion }}
+{{- $imageTag := include "jumpserver.imageTag" $ }}
 {{- $imageSuffix := $.Values.xpack.enabled | ternary "ee" "ce" }}
 {{- $imageWithTag := printf "%s/%s/%s:%s-%s" $registryName $imageOwner $imageName $imageTag $imageSuffix | quote }}
 
@@ -30,10 +32,7 @@ spec:
         app.kubernetes.io/instance: {{ $.Release.Name }}
         {{- toYaml .labels | nindent 8 }}
     spec:
-      {{- if $.Values.global.imagePullSecrets }}
-      imagePullSecrets:
-        {{ toYaml $.Values.global.imagePullSecrets }}
-      {{- end }}
+      {{- include "jumpserver.imagePullSecrets" $ | nindent 6 }}
       serviceAccountName: {{ template "jumpserver.serviceAccountName" $ }}
       securityContext:
         {{- toYaml .podSecurityContext | nindent 8 }}
@@ -42,7 +41,7 @@ spec:
           securityContext:
             {{- toYaml .securityContext | nindent 12 }}
           image: {{ $imageWithTag }}
-          imagePullPolicy: {{ .image.pullPolicy | quote }}
+          imagePullPolicy: {{ $.Values.global.imagePullPolicy | default .image.pullPolicy | quote }}
           env:
             - name: CORE_HOST
               value: "http://{{ $fullName }}-jms-core:{{ $.Values.core.service.web.port }}"
@@ -53,7 +52,7 @@ spec:
             - name: RAZOR_HTTP_PORT
               value: {{ .service.web.port | quote }}
             - name: RDP_PORT
-              value: {{ .service.rdp.port | quote }}
+              value: "3389"
             {{- if include "jumpserver.sentinel.hosts" $ }}
             - name: REDIS_SENTINEL_HOSTS
               value: {{ include "jumpserver.sentinel.hosts" $ | quote }}
@@ -83,16 +82,20 @@ spec:
               value: {{ $val | quote }}
             {{- end }}
           ports:
+            - name: vnc
+              containerPort: 15900
+            - name: magnus
+              containerPort: 5525
             - name: web
               containerPort: {{ .service.web.port }}
               protocol: TCP
             - name: rdp
-              containerPort: {{ .service.rdp.port }}
+              containerPort: 3389
               protocol: TCP
           livenessProbe:
             {{- toYaml .livenessProbe | nindent 12}}
           readinessProbe:
-            {{- toYaml .readinessProbe | nindent 12}}
+            {{- toYaml (.readinessProbe | default .livenessProbe) | nindent 12 }}
           resources:
             {{- toYaml .resources | nindent 12 }}
           volumeMounts:
@@ -100,6 +103,16 @@ spec:
               name: "jms-razor-data"
               {{- if .persistence.subPath }}
               subPath: {{ .persistence.subPath | quote }}
+              {{- end }}
+            - name: magnus-data
+              mountPath: /opt/magnus/data
+              {{- with $magnus.subPath }}
+              subPath: {{ . | quote }}
+              {{- end }}
+            - name: nec-data
+              mountPath: /opt/nec/data
+              {{- with $nec.subPath }}
+              subPath: {{ . | quote }}
               {{- end }}
           {{- with .volumeMounts }}
             {{- toYaml . | nindent 12 }}
@@ -113,6 +126,12 @@ spec:
             claimName: '{{ $fullName }}-jms-razor-data'
             {{- end }}
           name: "jms-razor-data"
+        - name: magnus-data
+          persistentVolumeClaim:
+            claimName: {{ $magnus.existingClaim | default (printf "%s-jms-magnus-data" $fullName) | quote }}
+        - name: nec-data
+          persistentVolumeClaim:
+            claimName: {{ $nec.existingClaim | default (printf "%s-jms-nec-data" $fullName) | quote }}
       {{- with .volumes }}
         {{- tpl (toYaml .) $ | nindent 8 }}
       {{- end }}

@@ -20,11 +20,25 @@ spec:
       name: web
     - port: {{ .service.ssh.port }}
       targetPort: ssh
-      {{- if eq .service.type "NodePort" }}
-      nodePort: {{ .service.ssh.port }}
+      {{- if and (eq .service.type "NodePort") .service.ssh.nodePort }}
+      nodePort: {{ .service.ssh.nodePort }}
       {{- end }}
       protocol: TCP
       name: ssh
+    - port: {{ .service.proxy.port }}
+      targetPort: proxy
+      name: proxy
+      {{- if and (eq .service.type "NodePort") .service.proxy.nodePort }}
+      nodePort: {{ .service.proxy.nodePort }}
+      {{- end }}
+    {{- if .kaelEnabled }}
+    - port: {{ .service.kael.port }}
+      targetPort: kael
+      name: kael
+      {{- if and (eq .service.type "NodePort") .service.kael.nodePort }}
+      nodePort: {{ .service.kael.nodePort }}
+      {{- end }}
+    {{- end }}
   sessionAffinity: ClientIP
   sessionAffinityConfig:
     clientIP:

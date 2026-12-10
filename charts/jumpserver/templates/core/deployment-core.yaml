@@ -4,15 +4,8 @@
 {{- $containerName := "jms-core" }}
 {{- $registryName := $.Values.global.imageRegistry | default .image.registry }}
 {{- $imageOwner :=  $.Values.global.imageOwner | default "jumpserver" }}
-{{- $mysqlPort := printf "%s" (include "jumpserver.magnus.mysql.port" $) }}
-{{- $mariadbPort := printf "%s" (include "jumpserver.magnus.mariadb.port" $) }}
-{{- $redisPort := printf "%s" (include "jumpserver.magnus.redis.port" $) }}
-{{- $sqlserverPort := printf "%s" (include "jumpserver.magnus.sqlserver.port" $) }}
-{{- $postgresqlPort := printf "%s" (include "jumpserver.magnus.postgresql.port" $) }}
-{{- $mongodbPort := printf "%s" (include "jumpserver.magnus.mongodb.port" $) }}
-{{- $oraclePort := printf "%s" (include "jumpserver.magnus.oracle.port" $) }}
 {{- $imageName := "core" }}
-{{- $imageTag := $.Chart.AppVersion }}
+{{- $imageTag := include "jumpserver.imageTag" $ }}
 {{- $imageSuffix := $.Values.xpack.enabled | ternary "ee" "ce" }}
 {{- $imageWithTag := printf "%s/%s/%s:%s-%s" $registryName $imageOwner $imageName $imageTag $imageSuffix | quote }}
 
@@ -38,23 +31,43 @@ spec:
         app.kubernetes.io/instance: {{ $.Release.Name }}
         {{- toYaml .labels | nindent 8 }}
     spec:
-      {{- if $.Values.global.imagePullSecrets }}
-      imagePullSecrets:
-        {{ toYaml $.Values.global.imagePullSecrets }}
-      {{- end }}
+      {{- include "jumpserver.imagePullSecrets" $ | nindent 6 }}
       serviceAccountName: {{ template "jumpserver.serviceAccountName" $ }}
       securityContext:
         {{- toYaml .podSecurityContext | nindent 8 }}
+      {{- if or $.Values.xpack.enabled $.Values.ansibleExecutor.enabled }}
+      initContainers:
+      {{- end }}
+      {{- if $.Values.ansibleExecutor.enabled }}
+        - name: wait-executor
+          image: {{ $imageWithTag }}
+          imagePullPolicy: {{ $.Values.global.imagePullPolicy | default .image.pullPolicy | quote }}
+          command: ["python", "-c"]
+          args:
+            - |
+              import socket, time
+              for attempt in range(60):
+                  try:
+                      socket.create_connection(("{{ include "jumpserver.executorName" $ }}", 2222), 3).close()
+                      break
+                  except OSError:
+                      if attempt == 59:
+                          raise
+                      time.sleep(2)
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+      {{- end }}
       {{- if $.Values.xpack.enabled }}
-      {{- include "jumpserver.licenseInit" (dict "image" $imageWithTag "root" $) | nindent 6 }}
+      {{- include "jumpserver.licenseInit" (dict "image" $imageWithTag "root" $) | nindent 8 }}
       {{- end }}
       containers:
         - name: {{ $containerName }}
           securityContext:
             {{- toYaml .securityContext | nindent 12 }}
           image: {{ $imageWithTag }}
-          imagePullPolicy: {{ .image.pullPolicy | quote }}
-          args: ["start", "web"]
+          imagePullPolicy: {{ $.Values.global.imagePullPolicy | default .image.pullPolicy | quote }}
+          args: ["start", "all"]
           env:
             - name: CORE_HOST
               value: "http://{{ $fullName }}-jms-core:{{ $.Values.core.service.web.port }}"
@@ -104,23 +117,25 @@ spec:
             - name: REDIS_PASSWORD
               value: {{ include "jumpserver.redis.password" $ | quote }}
             {{- end }}
-            {{- if $.Values.xpack.enabled }}
-            - name: MAGNUS_MYSQL_PORT
-              value: {{ $mysqlPort | quote }}
-            - name: MAGNUS_MARIADB_PORT
-              value: {{ $mariadbPort | quote }}
-            - name: MAGNUS_REDIS_PORT
-              value: {{ $redisPort | quote }}
-            - name: MAGNUS_POSTGRESQL_PORT
-              value: {{ $postgresqlPort | quote }}
-            - name: MAGNUS_SQLSERVER_PORT
-              value: {{ $sqlserverPort | quote }}
-            - name: MAGNUS_MONGODB_PORT
-              value: {{ $mongodbPort | quote }}
-            - name: MAGNUS_ORACLE_PORT
-              value: {{ $oraclePort | quote }}
+            {{- if $.Values.ansibleExecutor.enabled }}
+            - name: ANSIBLE_EXECUTOR_HOST
+              value: {{ include "jumpserver.executorName" $ | quote }}
+            - name: ANSIBLE_EXECUTOR_PORT
+              value: "2222"
+            - name: ANSIBLE_EXECUTOR_GATEWAY_HOST
+              {{- if .env.ANSIBLE_EXECUTOR_GATEWAY_HOST }}
+              value: {{ .env.ANSIBLE_EXECUTOR_GATEWAY_HOST | quote }}
+              {{- else }}
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+              {{- end }}
             {{- end }}
-            {{- range $key, $val := .env }}
+            {{- $env := .env }}
+            {{- if $.Values.ansibleExecutor.enabled }}
+            {{- $env = omit $env "ANSIBLE_EXECUTOR_HOST" "ANSIBLE_EXECUTOR_PORT" "ANSIBLE_EXECUTOR_GATEWAY_HOST" }}
+            {{- end }}
+            {{- range $key, $val := $env }}
             - name: {{ $key }}
               value: {{ $val | quote }}
             {{- end }}
@@ -141,6 +156,13 @@ spec:
           {{- end }}
           {{- with .livenessProbe }}
           livenessProbe:
+            {{- if not (or .exec .httpGet .tcpSocket .grpc) }}
+            exec:
+              command:
+                - /bin/bash
+                - -ec
+                - 'check "http://localhost:${HTTP_LISTEN_PORT}/api/health/" && bash /opt/jumpserver/utils/check_celery.sh'
+            {{- end }}
             {{- include "jumpserver.healthProbe" (dict "probe" .) | nindent 12 }}
           {{- end }}
           {{- with .readinessProbe }}
@@ -150,6 +172,12 @@ spec:
           resources:
             {{- toYaml .resources | nindent 12 }}
           volumeMounts:
+            {{- if $.Values.ansibleExecutor.enabled }}
+            - name: executor-identity
+              mountPath: /run/jms-executor
+              subPath: keys/client
+              readOnly: true
+            {{- end }}
             {{- if $.Values.xpack.enabled }}
             {{- include "jumpserver.licenseClientMounts" $ | nindent 12 }}
             {{- end }}
@@ -161,8 +189,15 @@ spec:
           {{- with .volumeMounts }}
             {{- toYaml . | nindent 12 }}
           {{- end }}
+      terminationGracePeriodSeconds: {{ .terminationGracePeriodSeconds }}
       restartPolicy: Always
       volumes:
+        {{- if $.Values.ansibleExecutor.enabled }}
+        - name: executor-identity
+          persistentVolumeClaim:
+            claimName: {{ $.Values.ansibleExecutor.persistence.existingClaim | default (include "jumpserver.executorName" $) | quote }}
+            readOnly: true
+        {{- end }}
         {{- if $.Values.xpack.enabled }}
         {{- include "jumpserver.licenseClientVolumes" $ | nindent 8 }}
         {{- end }}

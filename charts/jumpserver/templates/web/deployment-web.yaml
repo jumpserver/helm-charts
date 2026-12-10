@@ -5,7 +5,7 @@
 {{- $registryName := $.Values.global.imageRegistry | default .image.registry }}
 {{- $imageOwner :=  $.Values.global.imageOwner | default "jumpserver" }}
 {{- $imageName := "web" }}
-{{- $imageTag := $.Chart.AppVersion }}
+{{- $imageTag := include "jumpserver.imageTag" $ }}
 {{- $imageSuffix := $.Values.xpack.enabled | ternary "ee" "ce" }}
 {{- $imageWithTag := printf "%s/%s/%s:%s-%s" $registryName $imageOwner $imageName $imageTag $imageSuffix | quote }}
 
@@ -25,15 +25,14 @@ spec:
       {{- toYaml .labels | nindent 6 }}
   template:
     metadata:
+      annotations:
+        checksum/nginx: {{ include (print $.Template.BasePath "/web/configmap-web.yaml") $ | sha256sum }}
       labels:
         app.kubernetes.io/name: {{ include "jumpserver.name" $ }}
         app.kubernetes.io/instance: {{ $.Release.Name }}
         {{- toYaml .labels | nindent 8 }}
     spec:
-      {{- if $.Values.global.imagePullSecrets }}
-      imagePullSecrets:
-        {{ toYaml $.Values.global.imagePullSecrets }}
-      {{- end }}
+      {{- include "jumpserver.imagePullSecrets" $ | nindent 6 }}
       serviceAccountName: {{ template "jumpserver.serviceAccountName" $ }}
       securityContext:
         {{- toYaml .podSecurityContext | nindent 8 }}
@@ -42,9 +41,15 @@ spec:
           securityContext:
             {{- toYaml .securityContext | nindent 12 }}
           image: {{ $imageWithTag }}
-          imagePullPolicy: {{ .image.pullPolicy | quote }}
+          imagePullPolicy: {{ $.Values.global.imagePullPolicy | default .image.pullPolicy | quote }}
           env:
-            {{- range $key, $val := .env }}
+            - name: CHEN_ENABLED
+              value: "0"
+            - name: USE_XPACK
+              value: {{ $.Values.xpack.enabled | ternary "1" "0" | quote }}
+            - name: JDMC_ENABLED
+              value: {{ and $.Values.xpack.enabled $.Values.core.enabled | ternary "1" "0" | quote }}
+            {{- range $key, $val := omit .env "CHEN_ENABLED" "USE_XPACK" "JDMC_ENABLED" }}
             - name: {{ $key }}
               value: {{ $val | quote }}
             {{- end }}

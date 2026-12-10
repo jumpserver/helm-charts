@@ -3,7 +3,7 @@
 {{- $secret := include "jumpserver.licenseSecret" . }}
 {{- $registry := .Values.global.imageRegistry | default .Values.core.image.registry }}
 {{- $owner := .Values.global.imageOwner | default "jumpserver" }}
-{{- $image := printf "%s/%s/jdmc:%s-ee" $registry $owner .Chart.AppVersion }}
+{{- $image := printf "%s/%s/jdmc:%s-ee" $registry $owner (include "jumpserver.imageTag" .) }}
 {{- if not .Values.xpack.licenseExistingSecret }}
 {{- $existing := lookup "v1" "Secret" .Release.Namespace $secret }}
 apiVersion: v1
@@ -81,10 +81,7 @@ spec:
     spec:
       serviceAccountName: {{ include "jumpserver.licenseServiceAccountName" . }}
       automountServiceAccountToken: true
-      {{- with .Values.global.imagePullSecrets }}
-      imagePullSecrets:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+      {{- include "jumpserver.imagePullSecrets" $ | nindent 6 }}
       securityContext:
         fsGroup: 65532
         runAsNonRoot: true
@@ -92,7 +89,7 @@ spec:
       containers:
         - name: jms-jdmc
           image: {{ .Values.xpack.licenseImage | default $image | quote }}
-          imagePullPolicy: {{ .Values.core.image.pullPolicy }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy | default .Values.core.image.pullPolicy }}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

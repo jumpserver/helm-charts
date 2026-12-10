@@ -16,8 +16,8 @@ spec:
   ports:
     - port: {{ .service.web.port }}
       targetPort: web
-      {{- if eq .service.type "NodePort" }}
-      nodePort: {{ .service.web.port }}
+      {{- if and (eq .service.type "NodePort") .service.web.nodePort }}
+      nodePort: {{ .service.web.nodePort }}
       {{- end }}
       protocol: TCP
       name: web

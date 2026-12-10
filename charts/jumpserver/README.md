@@ -13,22 +13,32 @@ This chart deploys JumpServer on Kubernetes. The database, Redis, and persistent
 | Component | Description | Deployed by default | Default ports | Default persistence |
 | --- | --- | --- | --- | --- |
 | `core` | Core service: API, authentication, authorization, auditing and async tasks (celery) | Yes | `web: 8080` | 100Gi |
-| `koko` | General-purpose protocol connector and proxy, with built-in guacd for graphical sessions | Yes | `web: 5000`, `ssh: 2222` | 10Gi |
-| `chen` | Web-based database connector | Yes | `web: 8082` | 10Gi |
+| `koko` | General-purpose protocol connector and proxy, with built-in guacd for graphical sessions | Yes | `web: 5000`, `ssh: 2222`, `proxy: 5001`, `kael: 8083` | 10Gi + 10Gi (Kael) |
+| `ansibleExecutor` | Ansible | `ansibleExecutor.enabled` | `ssh: 2222` | 1Gi |
 | `web` | Web gateway and static assets (nginx); Ingress targets this service | Yes | `web: 80` | 1Gi |
-| `magnus` | Enterprise database protocol proxy | Requires `xpack.enabled` | `web: 8088` plus database ports | 10Gi |
-| `razor` | Enterprise RDP protocol proxy | Requires `xpack.enabled` | `web: 8084`, `rdp: 3389` | 50Gi |
-| `video` | Enterprise session recording transcoder | Requires `xpack.enabled` | `web: 9000` | 50Gi |
-| `facelive` | Enterprise FaceLive component | Requires `xpack.enabled` and `facelive.enabled` | `web: 9999` | 10Gi |
-| `nec` | Enterprise VNC protocol proxy | Requires `xpack.enabled` and `nec.enabled` | `web: 8085`, `vnc: 15900` | 10Gi |
-| `xrdp` | Enterprise XRDP component | Requires `xpack.enabled` | `rdp: 3390` | 50Gi |
+| `razor` | Enterprise RDP protocol proxy | Requires `xpack.enabled` + `razor.enabled` | `web: 8084`, `rdp: 3389`, `magnus: 5525`, `vnc: 15900` | 50Gi + 2 × 10Gi |
+| `video` | Enterprise session recording transcoder | Requires `xpack.enabled` + `video.enabled` | `web: 9000` | 50Gi |
+| `jdmc` | License service | `xpack.enabled` + `core.enabled` | `https: 9898` | 1Gi |
+| `xrdp` | Enterprise XRDP component | Requires `xpack.enabled` + `xrdp.enabled` | `rdp: 3390` | 50Gi |
 
 About editions:
 
-- `xpack.enabled=false` (default): uses `-ce` images and deploys only `core`, `koko`, `chen`, and `web`.
+- `xpack.enabled=false` (default): deploys `core`, `koko`, `ansibleExecutor`, and `web`.
 - `xpack.enabled=true`: uses `-ee` images and deploys the enterprise components; a valid enterprise license is required.
-- `magnus`, `razor`, `video`, and `xrdp` are controlled only by `xpack.enabled`; their own `enabled` flags currently have no effect. `facelive` and `nec` additionally require their own `enabled: true`.
+- `razor.enabled=true`, `video.enabled=true`, `xrdp.enabled=false`
 - Since v5, graphical sessions are handled by Koko and standalone Lion is no longer deployed.
+
+### Upgrading bundled services
+
+Core runs Web and Celery together with `start all`. Size Core for both workloads and drain outstanding jobs before upgrading. Move settings from Celery into Core after review. Do not copy a privileged worker security context to Core. Koko serves `/koko/chen/` and `/koko/lion/`. The `koko.kaelEnabled` switch controls Kael and its `/kael/` proxy. Razor now hosts Magnus and NEC. Update clients to use the Razor Service on ports 5525 and 15900. Existing Magnus and NEC claims retain their names. Back up any custom claims and move overrides to `razor.magnusPersistence` and `razor.necPersistence`. Old persistence settings take precedence while present. Standalone Chen and FaceLive data is not migrated automatically.
+
+The internal Ansible executor uses a retained PVC for its identity. Protect this volume and use a filesystem supporting POSIX permissions. The Core container mounts only the read-only client directory. A NetworkPolicy limits inbound connections to Core when supported by the CNI. Set `ansibleExecutor.enabled=false` for an external executor and configure its endpoint and client mount under Core. This switch does not change the execution backend saved in JumpServer.
+
+For offline installations, import matching images on each eligible node. Set `global.imageTag` without an edition suffix and use `global.imagePullPolicy=Never`. The executor uses the base tag. The single-node example disables Ingress and requires separate database, Redis and Core settings.
+
+```bash
+helm template jms ./charts/jumpserver -f site.yaml -f examples/rc13-k3s.yaml
+```
 
 ## Prerequisites
 
@@ -120,7 +130,7 @@ The initial administrator account is `admin`. Change its password after the firs
 
 ### About NodePort
 
-With `service.type=NodePort`, the chart uses the Service port directly as `nodePort` for the ports that render one (for example, `80` for web and `2222` for Koko SSH). These defaults are outside the default Kubernetes NodePort range `30000-32767`, so enabling NodePort with the defaults fails. If you need NodePort, adjust the ports into that range and make sure the container's actual listening port matches the Service port. Ingress or LoadBalancer is recommended for production.
+Kubernetes allocates NodePorts by default. To pin a port, set a value such as `koko.service.ssh.nodePort=30222`.
 
 ## Parameters
 
@@ -176,7 +186,7 @@ With `service.type=NodePort`, the chart uses the Service port directly as `nodeP
 
 ### ServiceAccount
 
-With `xpack.enabled=true`, deploy matching V5 images. The shared `jdmc` image starts the license server by default. The host installer extracts `/dist` separately. One license-only JDMC serves the original HTTPS/SSO flow on port 9898. Only its ServiceAccount can get the release Namespace for machine identity. Core and Celery resolve `jdmc.host.internal` in an init container. The installer needs ClusterRole and ClusterRoleBinding creation rights. Override `xpack.licenseImage` or `xpack.licenseExistingClaim` as needed. A dedicated 1 GiB PVC is retained on uninstall. Helm reuses the generated Secret on upgrade via lookup. Offline renders and GitOps should set `xpack.licenseExistingSecret` (keys: `callback-ca.crt`, `tls.crt`, `tls.key`, `session-secret`, `enrollment-secret`, `node-name`, `port`; certificate SAN `jdmc.host.internal`, port 9898).
+With `xpack.enabled=true`, deploy matching V5 images. The shared `jdmc` image starts the license server by default. The host installer extracts `/dist` separately. One license-only JDMC serves the original HTTPS/SSO flow on port 9898. Only its ServiceAccount can get the release Namespace for machine identity. Core resolves `jdmc.host.internal` in an init container. The installer needs ClusterRole and ClusterRoleBinding creation rights. Override `xpack.licenseImage` or `xpack.licenseExistingClaim` as needed. A dedicated 1 GiB PVC is retained on uninstall. Helm reuses the generated Secret on upgrade via lookup. Offline renders and GitOps should set `xpack.licenseExistingSecret` (keys: `callback-ca.crt`, `tls.crt`, `tls.key`, `session-secret`, `enrollment-secret`, `node-name`, `port`; certificate SAN `jdmc.host.internal`, port 9898).
 
 | Value | Description | Default |
 | --- | --- | --- |
@@ -189,7 +199,7 @@ The following parameters apply to most components. Replace `<component>` with th
 
 | Value | Description | Default |
 | --- | --- | --- |
-| `<component>.enabled` | Whether to deploy the component (except `magnus`, `razor`, `video`, `xrdp`) | `true` |
+| `<component>.enabled` | Deploy component | `true` (XRDP `false`) |
 | `<component>.replicaCount` | Number of replicas | `1` |
 | `<component>.labels` | Additional resource labels | see `values.yaml` |
 | `<component>.image.registry` | Image registry; overridden by `global.imageRegistry` (`docker.io` by default) | see `values.yaml` |
@@ -259,7 +269,6 @@ Graphical sessions are accessed through `/koko/lion/` using `koko.service.web.po
 
 > `web` mounts the `core` data volume (`core.persistence`), so keep `core.enabled=true`.
 
-The `env` values of `chen`, `magnus`, `razor`, `video`, `facelive`, `nec`, and `xrdp` also use map format. See the [JumpServer environment variable documentation](https://docs.fit2cloud.com/jumpserver/manual/ops/env/).
 
 ## Upgrading from standalone Lion
 

@@ -12,10 +12,14 @@ fullnameOverride: ""
 ##
 global:
   imageRegistry: docker.io
+  # Base tag without the edition suffix, for example v5.3.0-rc13.
+  imageTag: ""
+  # Optional override for all containers, including hooks and init containers.
+  imagePullPolicy: ""
   imageOwner: jumpserver
   ## E.g.
   #  imagePullSecrets:
-  #  - myRegistryKeySecretName
+  #  - name: myRegistryKeySecretName
   ##
   imagePullSecrets: []
   storageClass: ""
@@ -105,6 +109,7 @@ core:
   # Included in the termination grace period. Set to 0 to disable.
   preStopDelaySeconds: 5
 
+  terminationGracePeriodSeconds: 130
   # Allow up to five minutes for migrations and Gunicorn startup.
   startupProbe:
     periodSeconds: 5
@@ -124,10 +129,8 @@ core:
 
   livenessProbe:
     failureThreshold: 3
-    timeoutSeconds: 5
-    httpGet:
-      path: /api/health/
-      port: web
+    timeoutSeconds: 8
+    # The default handler checks the API and Celery worker heartbeats.
 
   podSecurityContext: {}
     # fsGroup: 2000
@@ -179,23 +182,30 @@ core:
 
   affinity: {}
 
-celery:
-  ## Celery configuration
-  ## Celery is the task queue worker for JumpServer core
-  ## If not specified, it will inherit the configuration from core
-  # podSecurityContext: {}
-    # fsGroup: 2000
-  securityContext:
-    privileged: true
-    # capabilities:
-    #   drop:
-    #   - ALL
-    # readOnlyRootFilesystem: true
-    # runAsNonRoot: true
-    # runAsUser: 1000
+ansibleExecutor:
+  enabled: true
+  image:
+    registry: docker.io
+    pullPolicy: IfNotPresent
+  resources:
+    limits:
+      cpu: "2"
+      memory: 4Gi
+  persistence:
+    existingClaim: ""
+    size: 1Gi
+  networkPolicy: true
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
 
 koko:
   enabled: true
+  kaelEnabled: true
+  terminationGracePeriodSeconds: 55
+  kaelPersistence:
+    existingClaim: ""
+    size: 10Gi
 
   labels:
     app.jumpserver.org/name: jms-koko
@@ -213,6 +223,9 @@ koko:
   env:
     ## See: https://docs.jumpserver.org/zh/master/admin-guide/env/#koko
     # Koko handles graphical sessions and runs guacd in the same container.
+    PLATFORM_GATEWAY_ENABLED: "true"
+    WEB_PROXY_BIND_HOST: "0.0.0.0"
+    WEB_PROXY_ALLOWED_HOSTS: "localhost,127.0.0.1"
     JUMPSERVER_ENABLE_FONT_SMOOTHING: true
     # JUMPSERVER_COLOR_DEPTH: 32
     # JUMPSERVER_ENABLE_WALLPAPER: true
@@ -251,87 +264,10 @@ koko:
       port: 5000
     ssh:
       port: 2222
-
-  resources: {}
-    ## We usually recommend not to specify default resources and to leave this as a conscious
-    ## choice for the user. This also increases chances charts run on environments with little
-    ## resources, such as Minikube. If you do want to specify resources, uncomment the following
-    ## lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-    # limits:
-    #   cpu: 100m
-    #   memory: 128Mi
-    # requests:
-    #   cpu: 100m
-    #   memory: 128Mi
-
-  persistence:
-    storageClassName: jumpserver-data
-    accessModes:
-      - ReadWriteMany
-    size: 10Gi
-    annotations:
-      "helm.sh/resource-policy": keep
-    finalizers:
-      - kubernetes.io/pvc-protection
-    # subPath: ""
-    # existingClaim: ""
-
-  volumeMounts: []
-
-  volumes: []
-
-  nodeSelector: {}
-
-  tolerations: []
-
-  affinity: {}
-
-chen:
-  enabled: true
-
-  labels:
-    app.jumpserver.org/name: jms-chen
-
-  config:
-    log:
-      level: ERROR
-
-  replicaCount: 1
-
-  image:
-    registry: docker.io
-    pullPolicy: IfNotPresent
-
-  env: []
-
-  livenessProbe:
-    initialDelaySeconds: 60
-    failureThreshold: 3
-    timeoutSeconds: 5
-    httpGet:
-      path: /healthy
-      port: web
-
-  readinessProbe:
-    httpGet:
-      path: /ready
-      port: web
-
-  podSecurityContext: {}
-    # fsGroup: 2000
-
-  securityContext: {}
-    # capabilities:
-    #   drop:
-    #   - ALL
-    # readOnlyRootFilesystem: true
-    # runAsNonRoot: true
-    # runAsUser: 1000
-
-  service:
-    type: ClusterIP
-    web:
-      port: 8082
+    proxy:
+      port: 5001
+    kael:
+      port: 8083
 
   resources: {}
     ## We usually recommend not to specify default resources and to leave this as a conscious
@@ -377,96 +313,6 @@ xpack:
   # Defaults to a dedicated 1Gi claim using the Core storage class.
   licenseExistingClaim: ""
 
-magnus:
-  enabled: true
-  
-  labels:
-    app.jumpserver.org/name: jms-magnus
-
-  config:
-    log:
-      level: ERROR
-
-  replicaCount: 1
-
-  image:
-    registry: docker.io
-    pullPolicy: IfNotPresent
-
-  env: []
-
-  livenessProbe:
-    initialDelaySeconds: 10
-    failureThreshold: 3
-    timeoutSeconds: 5
-    httpGet:
-      path: /health
-      port: web
-
-  podSecurityContext: {}
-    # fsGroup: 2000
-
-  securityContext: {}
-    # capabilities:
-    #   drop:
-    #   - ALL
-    # readOnlyRootFilesystem: true
-    # runAsNonRoot: true
-    # runAsUser: 1000
-
-  service:
-    type: ClusterIP
-    web:
-      port: 8088
-    mysql:
-      port: 33061
-    mariadb:
-      port: 33062
-    redis:
-      port: 63790
-    postgresql:
-      port: 54320
-    sqlserver:
-      port: 14330
-    mongodb:
-      port: 27018
-    oracle:
-      port: 15210
-
-  resources: {}
-    ## We usually recommend not to specify default resources and to leave this as a conscious
-    ## choice for the user. This also increases chances charts run on environments with little
-    ## resources, such as Minikube. If you do want to specify resources, uncomment the following
-    ## lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-    # limits:
-    #   cpu: 100m
-    #   memory: 512Mi
-    # requests:
-    #   cpu: 100m
-    #   memory: 512Mi
-
-  persistence:
-    storageClassName: jumpserver-data
-    accessModes:
-      - ReadWriteMany
-    size: 10Gi
-    annotations:
-      "helm.sh/resource-policy": keep
-    finalizers:
-      - kubernetes.io/pvc-protection
-    # subPath: ""
-    # existingClaim: ""
-
-  volumeMounts: []
-
-  volumes: []
-
-  nodeSelector: {}
-
-  tolerations: []
-
-  affinity: {}
-
 xrdp:
   enabled: false
 
@@ -483,7 +329,7 @@ xrdp:
     registry: registry.fit2cloud.com
     pullPolicy: IfNotPresent
 
-  env: []
+  env: {}
 
   livenessProbe:
     initialDelaySeconds: 10
@@ -544,6 +390,13 @@ xrdp:
 
 razor:
   enabled: true
+  # Preserve the claim names from the standalone components.
+  magnusPersistence:
+    existingClaim: ""
+    size: 10Gi
+  necPersistence:
+    existingClaim: ""
+    size: 10Gi
 
   labels:
     app.jumpserver.org/name: jms-razor
@@ -558,7 +411,7 @@ razor:
     registry: registry.fit2cloud.com
     pullPolicy: IfNotPresent
 
-  env: []
+  env: {}
 
   livenessProbe:
     initialDelaySeconds: 10
@@ -585,6 +438,10 @@ razor:
       port: 8084
     rdp:
       port: 3389
+    magnus:
+      port: 5525
+    vnc:
+      port: 15900
 
   resources: {}
     ## We usually recommend not to specify default resources and to leave this as a conscious
@@ -636,7 +493,7 @@ video:
     registry: registry.fit2cloud.com
     pullPolicy: IfNotPresent
 
-  env: []
+  env: {}
 
   livenessProbe:
     initialDelaySeconds: 10
@@ -680,160 +537,6 @@ video:
     accessModes:
       - ReadWriteMany
     size: 50Gi
-    annotations:
-      "helm.sh/resource-policy": keep
-    finalizers:
-      - kubernetes.io/pvc-protection
-    # subPath: ""
-    # existingClaim: ""
-
-  volumeMounts: []
-
-  volumes: []
-
-  nodeSelector: {}
-
-  tolerations: []
-
-  affinity: {}
-
-facelive:
-  enabled: true
-
-  labels:
-    app.jumpserver.org/name: jms-facelive
-
-  config:
-    log:
-      level: ERROR
-
-  replicaCount: 1
-
-  image:
-    registry: registry.fit2cloud.com
-    pullPolicy: IfNotPresent
-
-  env: []
-
-  livenessProbe:
-    initialDelaySeconds: 10
-    failureThreshold: 3
-    timeoutSeconds: 5
-    httpGet:
-      path: /facelive/health/
-      port: web
-
-  podSecurityContext: {}
-    # fsGroup: 2000
-
-  securityContext: {}
-    # capabilities:
-    #   drop:
-    #   - ALL
-    # readOnlyRootFilesystem: true
-    # runAsNonRoot: true
-    # runAsUser: 1000
-
-  service:
-    type: ClusterIP
-    web:
-      port: 9999
-
-  resources: {}
-    ## We usually recommend not to specify default resources and to leave this as a conscious
-    ## choice for the user. This also increases chances charts run on environments with little
-    ## resources, such as Minikube. If you do want to specify resources, uncomment the following
-    ## lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-    # limits:
-    #   cpu: 100m
-    #   memory: 128Mi
-    # requests:
-    #   cpu: 100m
-    #   memory: 128Mi
-
-  persistence:
-    storageClassName: jumpserver-data
-    accessModes:
-      - ReadWriteMany
-    size: 10Gi
-    annotations:
-      "helm.sh/resource-policy": keep
-    finalizers:
-      - kubernetes.io/pvc-protection
-    # subPath: ""
-    # existingClaim: ""
-
-  volumeMounts: []
-
-  volumes: []
-
-  nodeSelector: {}
-
-  tolerations: []
-
-  affinity: {}
-
-nec:
-  enabled: true
-
-  labels:
-    app.jumpserver.org/name: jms-nec
-
-  config:
-    log:
-      level: ERROR
-
-  replicaCount: 1
-
-  image:
-    registry: registry.fit2cloud.com
-    pullPolicy: IfNotPresent
-
-  env: []
-
-  livenessProbe:
-    initialDelaySeconds: 10
-    failureThreshold: 3
-    timeoutSeconds: 5
-    httpGet:
-      path: /nec/health/
-      port: web
-
-  podSecurityContext: {}
-    # fsGroup: 2000
-
-  securityContext: {}
-    # capabilities:
-    #   drop:
-    #   - ALL
-    # readOnlyRootFilesystem: true
-    # runAsNonRoot: true
-    # runAsUser: 1000
-
-  service:
-    type: ClusterIP
-    web:
-      port: 8085
-    vnc:
-      port: 15900
-
-  resources: {}
-    ## We usually recommend not to specify default resources and to leave this as a conscious
-    ## choice for the user. This also increases chances charts run on environments with little
-    ## resources, such as Minikube. If you do want to specify resources, uncomment the following
-    ## lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-    # limits:
-    #   cpu: 100m
-    #   memory: 128Mi
-    # requests:
-    #   cpu: 100m
-    #   memory: 128Mi
-
-  persistence:
-    storageClassName: jumpserver-data
-    accessModes:
-      - ReadWriteMany
-    size: 10Gi
     annotations:
       "helm.sh/resource-policy": keep
     finalizers:

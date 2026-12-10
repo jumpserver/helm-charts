@@ -1,0 +1,153 @@
+{{- if and .Values.core.enabled .Values.ansibleExecutor.enabled }}
+{{- $cfg := .Values.ansibleExecutor }}
+{{- $name := include "jumpserver.executorName" . }}
+{{- $image := printf "%s/%s/ansible-executor:%s" (default $cfg.image.registry .Values.global.imageRegistry) (default "jumpserver" .Values.global.imageOwner) (include "jumpserver.imageTag" .) }}
+{{- $policy := default $cfg.image.pullPolicy .Values.global.imagePullPolicy }}
+{{- if not $cfg.persistence.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "jumpserver.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  storageClassName: {{ .Values.global.storageClass | default $cfg.persistence.storageClassName | default .Values.core.persistence.storageClassName | quote }}
+  accessModes: {{ $cfg.persistence.accessModes | default .Values.core.persistence.accessModes | toJson }}
+  resources:
+    requests:
+      storage: {{ $cfg.persistence.size | quote }}
+---
+{{- end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "jumpserver.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.jumpserver.org/name: jms-ansible-executor
+  ports:
+    - name: ssh
+      port: 2222
+      targetPort: ssh
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "jumpserver.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.jumpserver.org/name: jms-ansible-executor
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.jumpserver.org/name: jms-ansible-executor
+    spec:
+      automountServiceAccountToken: false
+      serviceAccountName: {{ include "jumpserver.serviceAccountName" . }}
+      {{- include "jumpserver.imagePullSecrets" . | nindent 6 }}
+      initContainers:
+        - name: initialize-identity
+          image: {{ $image | quote }}
+          imagePullPolicy: {{ $policy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              {{- .Files.Get "configs/executor/init.sh" | nindent 14 }}
+            - init.sh
+            - /identity/keys
+            - {{ $name }}
+          volumeMounts:
+            - name: identity
+              mountPath: /identity
+      containers:
+        - name: ansible-executor
+          image: {{ $image | quote }}
+          imagePullPolicy: {{ $policy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+          ports:
+            - name: ssh
+              containerPort: 2222
+          readinessProbe:
+            tcpSocket: {port: ssh}
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket: {port: ssh}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            {{- toYaml $cfg.resources | nindent 12 }}
+          volumeMounts:
+            - name: runtime
+              mountPath: /run
+            - name: home
+              mountPath: /home/jms-executor
+            - name: identity
+              mountPath: /run/secrets
+              subPath: keys/public
+              readOnly: true
+            - name: identity
+              mountPath: /var/lib/jms-executor
+              subPath: keys/server
+      volumes:
+        - name: runtime
+          emptyDir: {medium: Memory}
+        - name: home
+          emptyDir: {medium: Memory}
+        - name: identity
+          persistentVolumeClaim:
+            claimName: {{ $cfg.persistence.existingClaim | default $name | quote }}
+      {{- with $cfg.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $cfg.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $cfg.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- if $cfg.networkPolicy }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "jumpserver.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.jumpserver.org/name: jms-ansible-executor
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ include "jumpserver.name" . }}
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              {{- toYaml .Values.core.labels | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 2222
+{{- end }}
+{{- end }}
