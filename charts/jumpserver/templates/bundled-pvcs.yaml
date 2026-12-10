@@ -2,6 +2,7 @@
 {{- range $id, $parent := dict "kael" "koko" "magnus" "razor" "nec" "razor" }}
 {{- $component := index $.Values $parent }}
 {{- $p := include "jumpserver.bundledPersistence" (dict "root" $ "id" $id "parent" $parent) | fromYaml }}
+{{- $storageClassName := $.Values.global.storageClass | default $p.storageClassName | default $component.persistence.storageClassName | trim }}
 {{- $enabled := ternary $.Values.koko.kaelEnabled $.Values.xpack.enabled (eq $id "kael") }}
 {{- if and $component.enabled $enabled (not $p.existingClaim) }}
 ---
@@ -14,7 +15,9 @@ metadata:
   annotations:
     helm.sh/resource-policy: keep
 spec:
-  storageClassName: {{ $.Values.global.storageClass | default $p.storageClassName | default $component.persistence.storageClassName | quote }}
+{{- with $storageClassName }}
+  storageClassName: {{ . | quote }}
+{{- end }}
   accessModes: {{ $p.accessModes | default $component.persistence.accessModes | toJson }}
   resources:
     requests:

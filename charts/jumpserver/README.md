@@ -73,7 +73,7 @@ The following values must be configured, otherwise installation fails or the ser
 | `externalDatabase.password` | Database password | `""` |
 | `externalDatabase.database` | Database name | `jumpserver` |
 | `externalRedis.host` | Redis host (when not using Sentinel) | `localhost` |
-| `global.storageClass` | An RWX StorageClass available in the cluster | `""` |
+| `global.storageClass` | An RWX StorageClass available in the cluster; empty uses the cluster default StorageClass | `""` |
 
 Install:
 
@@ -143,7 +143,7 @@ Kubernetes allocates NodePorts by default. To pin a port, set a value such as `k
 | `global.imageRegistry` | Image registry; overrides each component's `image.registry` | `docker.io` |
 | `global.imageOwner` | Image registry namespace | `jumpserver` |
 | `global.imagePullSecrets` | Image pull secrets for a private registry | `[]` |
-| `global.storageClass` | Global StorageClass; overrides each component's `persistence.storageClassName` | `""` |
+| `global.storageClass` | Global StorageClass; overrides each component's `persistence.storageClassName`. Empty uses the cluster default StorageClass | `""` |
 
 ### Database
 
@@ -178,7 +178,8 @@ Kubernetes allocates NodePorts by default. To pin a port, set a value such as `k
 | Value | Description | Default |
 | --- | --- | --- |
 | `ingress.enabled` | Whether to create an Ingress | `true` |
-| `ingress.annotations` | Ingress annotations; includes nginx, body size, and WebSocket settings by default | see `values.yaml` |
+| `ingress.className` | IngressClass name; empty lets the cluster use its default IngressClass | `""` |
+| `ingress.annotations` | Ingress annotations; body size and WebSocket settings are preconfigured for nginx | see `values.yaml` |
 | `ingress.hosts` | Access domains | `["test.jumpserver.org"]` |
 | `ingress.tls` | TLS configuration | `[]` |
 
@@ -247,6 +248,7 @@ core:
 | `core.config.secretKey` | Encryption key; required | `""` |
 | `core.config.bootstrapToken` | Pre-shared token; required | `""` |
 | `core.config.debug` | Enable debug mode | `false` |
+| `core.config.domains` | Extra trusted domains appended to the Ingress hosts when rendering `DOMAINS` | `[]` |
 | `core.config.log.level` | Log level | `ERROR` |
 
 `koko`:

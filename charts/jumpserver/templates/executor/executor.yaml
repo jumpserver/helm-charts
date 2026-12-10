@@ -13,7 +13,9 @@ metadata:
   annotations:
     helm.sh/resource-policy: keep
 spec:
-  storageClassName: {{ .Values.global.storageClass | default $cfg.persistence.storageClassName | default .Values.core.persistence.storageClassName | quote }}
+{{- with .Values.global.storageClass | default $cfg.persistence.storageClassName | default .Values.core.persistence.storageClassName | trim }}
+  storageClassName: {{ . | quote }}
+{{- end }}
   accessModes: {{ $cfg.persistence.accessModes | default .Values.core.persistence.accessModes | toJson }}
   resources:
     requests:

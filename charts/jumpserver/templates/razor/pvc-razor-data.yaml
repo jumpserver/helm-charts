@@ -1,4 +1,5 @@
 {{- if and .Values.xpack.enabled .Values.razor.enabled (not .Values.razor.persistence.existingClaim)}}
+{{- $storageClassName := include "jumpserver.razor.storageClass" $ | trim }}
 {{- with .Values.razor }}
 {{- $fullName := include "jumpserver.fullname" $ }}
 
@@ -26,5 +27,7 @@ spec:
     requests:
       storage: {{ .persistence.size | quote }}
       {{- end }}
-  storageClassName: {{ include "jumpserver.razor.storageClass" . }}
+  {{- with $storageClassName }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
 {{- end }}

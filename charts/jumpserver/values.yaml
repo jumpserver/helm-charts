@@ -7,7 +7,8 @@ fullnameOverride: ""
 
 ## @param global.imageRegistry Global Docker image registry
 ## @param global.imagePullSecrets Global Docker registry secret names as an array
-## @param global.storageClass Global StorageClass for Persistent Volume(s)
+## @param global.storageClass Global StorageClass for Persistent Volume(s). Leave empty to use the cluster default StorageClass.
+## On upgrade, keep the class the release was installed with: storageClassName is immutable on an existing PVC.
 ## @param global.redis.password Global Redis™ password (overrides `externalRedis.password`)
 ##
 global:
@@ -59,9 +60,14 @@ serviceAccount:
 
 ingress:
   enabled: true
+  ## IngressClass to use. Leave empty to let the cluster pick its default
+  ## IngressClass; set a name only when the controller is not the default one.
+  className: ""
   annotations:
     # kubernetes.io/tls-acme: "true"
-    kubernetes.io/ingress.class: nginx
+    # Deprecated in favor of ingress.className. Set it here only if the
+    # controller still reads the legacy annotation.
+    # kubernetes.io/ingress.class: nginx
     nginx.ingress.kubernetes.io/proxy-body-size: "4096m"
     nginx.ingress.kubernetes.io/server-snippets: |
       proxy_set_header Upgrade "websocket";
@@ -87,6 +93,11 @@ core:
     bootstrapToken: ""
     ## Enabled it for debug
     debug: false
+    ## Extra trusted domains appended to the ingress hosts when rendering
+    ## DOMAINS, e.g. "jumpserver.example.com:8443". Ingress hosts are added
+    ## automatically; use this only for hosts that do not appear in the Ingress
+    ## (NodePort access, extra CNAMEs, IP addresses).
+    domains: []
     log:
       level: ERROR
 
@@ -101,7 +112,9 @@ core:
     SESSION_EXPIRE_AT_BROWSER_CLOSE: true
     # SESSION_COOKIE_AGE: 86400
     # SECURITY_VIEW_AUTH_NEED_MFA: true
-    ## Django CSRF_TRUSTED_ORIGINS need to be set to the domain name of the jumpserver (https://docs.jumpserver.org/zh/v3/installation/upgrade_notice/)
+    ## CSRF_TRUSTED_ORIGINS is built from the Ingress hosts automatically.
+    ## Add extra hosts here only for URLs that do not go through the Ingress,
+    ## e.g. NodePort access. Format: "host" or "host:port".
     # DOMAINS: "demo.jumpserver.org:443, 172.17.200.11:80"
 
   # Let endpoint updates propagate before replacing the previous Core Pod.
@@ -161,7 +174,9 @@ core:
     #   memory: 1024Mi
 
   persistence:
-    storageClassName: jumpserver-data
+    ## Empty leaves storageClassName unset, so Kubernetes binds with the
+    ## default StorageClass of the cluster.
+    storageClassName: ""
     accessModes:
       - ReadWriteMany
     size: 100Gi
@@ -282,7 +297,7 @@ koko:
     #   memory: 128Mi
 
   persistence:
-    storageClassName: jumpserver-data
+    storageClassName: ""
     accessModes:
       - ReadWriteMany
     size: 10Gi
@@ -367,7 +382,7 @@ xrdp:
     #   memory: 128Mi
 
   persistence:
-    storageClassName: jumpserver-data
+    storageClassName: ""
     accessModes:
       - ReadWriteMany
     size: 50Gi
@@ -456,7 +471,7 @@ razor:
     #   memory: 128Mi
 
   persistence:
-    storageClassName: jumpserver-data
+    storageClassName: ""
     accessModes:
       - ReadWriteMany
     size: 50Gi
@@ -533,7 +548,7 @@ video:
     #   memory: 128Mi
 
   persistence:
-    storageClassName: jumpserver-data
+    storageClassName: ""
     accessModes:
       - ReadWriteMany
     size: 50Gi
@@ -621,7 +636,7 @@ web:
     #   memory: 128Mi
 
   persistence:
-    storageClassName: jumpserver-data
+    storageClassName: ""
     accessModes:
       - ReadWriteMany
     size: 1Gi

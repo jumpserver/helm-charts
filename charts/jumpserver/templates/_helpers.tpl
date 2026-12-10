@@ -189,6 +189,37 @@ Define JumpServer StorageClass.
 {{- end -}}
 {{- end -}}
 
+{{/*
+Trusted domains for Core. The Ingress hosts are always included so that
+CSRF checks pass for the URLs users actually visit; core.config.domains and
+the legacy core.env.DOMAINS entry are appended for anything else.
+*/}}
+{{- define "jumpserver.domains" -}}
+{{- $domains := list -}}
+{{- if .Values.ingress.enabled -}}
+{{- range .Values.ingress.hosts -}}
+{{- $domains = append $domains (trim (toString .)) -}}
+{{- end -}}
+{{- end -}}
+{{- $extra := .Values.core.config.domains -}}
+{{- if kindIs "slice" $extra -}}
+{{- range $extra -}}
+{{- $domains = append $domains (trim (toString .)) -}}
+{{- end -}}
+{{- else if $extra -}}
+{{- range splitList "," (toString $extra) -}}
+{{- $domains = append $domains (trim .) -}}
+{{- end -}}
+{{- end -}}
+{{- $legacy := get (default dict .Values.core.env) "DOMAINS" -}}
+{{- if $legacy -}}
+{{- range splitList "," (toString $legacy) -}}
+{{- $domains = append $domains (trim .) -}}
+{{- end -}}
+{{- end -}}
+{{- join "," (compact (uniq $domains)) -}}
+{{- end -}}
+
 {{/* A custom handler replaces the default HTTP handler when Helm merges values. */}}
 {{- define "jumpserver.healthProbe" -}}
 {{- $probe := deepCopy .probe -}}

@@ -73,7 +73,7 @@ wget https://raw.githubusercontent.com/jumpserver/helm-charts/main/charts/jumpse
 | `externalDatabase.password` | 資料庫密碼 | `""` |
 | `externalDatabase.database` | 資料庫名稱 | `jumpserver` |
 | `externalRedis.host` | Redis 位址（未使用 Sentinel 時） | `localhost` |
-| `global.storageClass` | 叢集中可用的 RWX StorageClass | `""` |
+| `global.storageClass` | 叢集中可用的 RWX StorageClass；留空使用叢集預設 StorageClass | `""` |
 
 安裝：
 
@@ -143,7 +143,7 @@ kubectl -n jumpserver port-forward svc/jms-k8s-jumpserver-jms-koko 2222:2222
 | `global.imageRegistry` | 映像倉庫位址，設定後覆蓋各元件的 `image.registry` | `docker.io` |
 | `global.imageOwner` | 映像倉庫命名空間 | `jumpserver` |
 | `global.imagePullSecrets` | 私有倉庫拉取憑證列表 | `[]` |
-| `global.storageClass` | 全域 StorageClass，設定後覆蓋各元件的 `persistence.storageClassName` | `""` |
+| `global.storageClass` | 全域 StorageClass，設定後覆蓋各元件的 `persistence.storageClassName`；留空使用叢集預設 StorageClass | `""` |
 
 ### 資料庫
 
@@ -178,7 +178,8 @@ kubectl -n jumpserver port-forward svc/jms-k8s-jumpserver-jms-koko 2222:2222
 | 參數 | 描述 | 預設值 |
 | --- | --- | --- |
 | `ingress.enabled` | 是否啟用 Ingress | `true` |
-| `ingress.annotations` | Ingress 註解，預設包含 nginx、請求體大小與 WebSocket 設定 | 見 `values.yaml` |
+| `ingress.className` | IngressClass 名稱；留空由叢集選擇預設 IngressClass | `""` |
+| `ingress.annotations` | Ingress 註解，預設包含 nginx 的請求體大小與 WebSocket 設定 | 見 `values.yaml` |
 | `ingress.hosts` | 存取網域列表 | `["test.jumpserver.org"]` |
 | `ingress.tls` | TLS 設定 | `[]` |
 
@@ -247,6 +248,7 @@ core:
 | `core.config.secretKey` | 加密金鑰，必填 | `""` |
 | `core.config.bootstrapToken` | 預共享 Token，必填 | `""` |
 | `core.config.debug` | 是否開啟除錯模式 | `false` |
+| `core.config.domains` | 追加到 Ingress 網域的額外信任網域，用於產生 `DOMAINS` | `[]` |
 | `core.config.log.level` | 日誌等級 | `ERROR` |
 
 `koko`：
