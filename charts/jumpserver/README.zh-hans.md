@@ -46,7 +46,7 @@ helm template jms ./charts/jumpserver -f site.yaml -f examples/rc13-k3s.yaml
 - Helm 3.0+
 - PostgreSQL（默认）或 MySQL，需可被集群访问
 - Redis，或 Redis Sentinel
-- 支持 `ReadWriteMany` 的 StorageClass，默认名称为 `jumpserver-data`
+- 支持 `ReadWriteMany` 的 StorageClass，未指定时使用集群默认 StorageClass
 - 生产环境建议使用 Ingress Controller 或 LoadBalancer 暴露 Web 与 SSH 服务
 
 ## 安装
@@ -73,7 +73,7 @@ wget https://raw.githubusercontent.com/jumpserver/helm-charts/main/charts/jumpse
 | `externalDatabase.password` | 数据库密码 | `""` |
 | `externalDatabase.database` | 数据库名称 | `jumpserver` |
 | `externalRedis.host` | Redis 地址（未使用 Sentinel 时） | `localhost` |
-| `global.storageClass` | 集群中可用的 RWX StorageClass | `""` |
+| `global.storageClass` | 集群中可用的 RWX StorageClass；留空使用集群默认 StorageClass | `""` |
 
 安装：
 
@@ -143,7 +143,7 @@ kubectl -n jumpserver port-forward svc/jms-k8s-jumpserver-jms-koko 2222:2222
 | `global.imageRegistry` | 镜像仓库地址，设置后覆盖各组件的 `image.registry` | `docker.io` |
 | `global.imageOwner` | 镜像仓库命名空间 | `jumpserver` |
 | `global.imagePullSecrets` | 私有仓库拉取凭据列表 | `[]` |
-| `global.storageClass` | 全局 StorageClass，设置后覆盖各组件的 `persistence.storageClassName` | `""` |
+| `global.storageClass` | 全局 StorageClass，供未单独指定 `persistence.storageClassName` 的组件使用；留空使用集群默认 StorageClass | `""` |
 
 ### 数据库
 
@@ -178,7 +178,8 @@ kubectl -n jumpserver port-forward svc/jms-k8s-jumpserver-jms-koko 2222:2222
 | 参数 | 描述 | 默认值 |
 | --- | --- | --- |
 | `ingress.enabled` | 是否启用 Ingress | `true` |
-| `ingress.annotations` | Ingress 注解，默认包含 nginx、请求体大小与 WebSocket 配置 | 见 `values.yaml` |
+| `ingress.className` | IngressClass 名称；默认注释掉，由集群选择默认 IngressClass | `nil` |
+| `ingress.annotations` | Ingress 注解，默认包含 nginx 的请求体大小与 WebSocket 配置 | 见 `values.yaml` |
 | `ingress.hosts` | 访问域名列表 | `["test.jumpserver.org"]` |
 | `ingress.tls` | TLS 配置 | `[]` |
 
@@ -208,7 +209,7 @@ kubectl -n jumpserver port-forward svc/jms-k8s-jumpserver-jms-koko 2222:2222
 | `<component>.env` | 附加环境变量，使用 `KEY: value` 键值对 | 见 `values.yaml` |
 | `<component>.service.type` | Service 类型，支持 `ClusterIP`、`LoadBalancer`、`NodePort` | `ClusterIP` |
 | `<component>.service.<port>` | 组件端口，详见上方组件表 | 见 `values.yaml` |
-| `<component>.persistence.storageClassName` | 持久化 StorageClass | `jumpserver-data` |
+| `<component>.persistence.storageClassName` | 持久化 StorageClass，留空使用集群默认 StorageClass | `""` |
 | `<component>.persistence.accessModes` | 访问模式 | `ReadWriteMany` |
 | `<component>.persistence.size` | 存储容量 | 见上方组件表 |
 | `<component>.persistence.existingClaim` | 使用已有 PVC；设置后不再创建 PVC | `""` |
@@ -247,6 +248,7 @@ core:
 | `core.config.secretKey` | 加密密钥，必填 | `""` |
 | `core.config.bootstrapToken` | 预共享 Token，必填 | `""` |
 | `core.config.debug` | 是否开启调试模式 | `false` |
+| `core.config.domains` | 追加到 Ingress 域名的额外信任域名，用于生成 `DOMAINS` | `[]` |
 | `core.config.log.level` | 日志级别 | `ERROR` |
 
 `koko`：
@@ -286,7 +288,7 @@ v5 起图形会话已合并到 Koko，不再部署独立 Lion。请使用包含�
 
 ```yaml
 global:
-  storageClass: jumpserver-data
+  storageClass: ""
 
 core:
   config:
@@ -327,7 +329,6 @@ helm upgrade --install jms-k8s jumpserver/jumpserver \
   --namespace jumpserver --create-namespace \
   --set core.config.secretKey="REPLACE_WITH_RANDOM_STRING" \
   --set core.config.bootstrapToken="REPLACE_WITH_RANDOM_STRING" \
-  --set global.storageClass=jumpserver-data \
   --set externalDatabase.engine=postgresql \
   --set externalDatabase.host=jms-postgresql \
   --set externalDatabase.port=5432 \

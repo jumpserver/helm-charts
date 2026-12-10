@@ -46,7 +46,7 @@ helm template jms ./charts/jumpserver -f site.yaml -f examples/rc13-k3s.yaml
 - Helm 3.0+
 - PostgreSQL (default) or MySQL, reachable from the cluster
 - Redis, or Redis Sentinel
-- A `ReadWriteMany` capable StorageClass, named `jumpserver-data` by default
+- A `ReadWriteMany` capable StorageClass, or the cluster default one
 - An Ingress controller or LoadBalancer for exposing the web and SSH services in production
 
 ## Installation
@@ -73,7 +73,7 @@ The following values must be configured, otherwise installation fails or the ser
 | `externalDatabase.password` | Database password | `""` |
 | `externalDatabase.database` | Database name | `jumpserver` |
 | `externalRedis.host` | Redis host (when not using Sentinel) | `localhost` |
-| `global.storageClass` | An RWX StorageClass available in the cluster | `""` |
+| `global.storageClass` | An RWX StorageClass available in the cluster; empty uses the cluster default StorageClass | `""` |
 
 Install:
 
@@ -143,7 +143,7 @@ Kubernetes allocates NodePorts by default. To pin a port, set a value such as `k
 | `global.imageRegistry` | Image registry; overrides each component's `image.registry` | `docker.io` |
 | `global.imageOwner` | Image registry namespace | `jumpserver` |
 | `global.imagePullSecrets` | Image pull secrets for a private registry | `[]` |
-| `global.storageClass` | Global StorageClass; overrides each component's `persistence.storageClassName` | `""` |
+| `global.storageClass` | Global StorageClass; used by components that do not set their own `persistence.storageClassName`. Empty uses the cluster default StorageClass | `""` |
 
 ### Database
 
@@ -178,7 +178,8 @@ Kubernetes allocates NodePorts by default. To pin a port, set a value such as `k
 | Value | Description | Default |
 | --- | --- | --- |
 | `ingress.enabled` | Whether to create an Ingress | `true` |
-| `ingress.annotations` | Ingress annotations; includes nginx, body size, and WebSocket settings by default | see `values.yaml` |
+| `ingress.className` | IngressClass name; commented out by default, so the cluster uses its default IngressClass | `nil` |
+| `ingress.annotations` | Ingress annotations; body size and WebSocket settings are preconfigured for nginx | see `values.yaml` |
 | `ingress.hosts` | Access domains | `["test.jumpserver.org"]` |
 | `ingress.tls` | TLS configuration | `[]` |
 
@@ -208,7 +209,7 @@ The following parameters apply to most components. Replace `<component>` with th
 | `<component>.env` | Additional environment variables as a `KEY: value` map | see `values.yaml` |
 | `<component>.service.type` | Service type: `ClusterIP`, `LoadBalancer`, or `NodePort` | `ClusterIP` |
 | `<component>.service.<port>` | Component ports; see the components table above | see `values.yaml` |
-| `<component>.persistence.storageClassName` | StorageClass for persistence | `jumpserver-data` |
+| `<component>.persistence.storageClassName` | StorageClass for persistence. Empty uses the cluster default StorageClass | `""` |
 | `<component>.persistence.accessModes` | Access modes | `ReadWriteMany` |
 | `<component>.persistence.size` | Storage size | see the components table above |
 | `<component>.persistence.existingClaim` | Use an existing PVC; no PVC is created when set | `""` |
@@ -247,6 +248,7 @@ core:
 | `core.config.secretKey` | Encryption key; required | `""` |
 | `core.config.bootstrapToken` | Pre-shared token; required | `""` |
 | `core.config.debug` | Enable debug mode | `false` |
+| `core.config.domains` | Extra trusted domains appended to the Ingress hosts when rendering `DOMAINS` | `[]` |
 | `core.config.log.level` | Log level | `ERROR` |
 
 `koko`:
@@ -286,7 +288,7 @@ When upgrading from standalone Lion:
 
 ```yaml
 global:
-  storageClass: jumpserver-data
+  storageClass: ""
 
 core:
   config:
@@ -327,7 +329,6 @@ helm upgrade --install jms-k8s jumpserver/jumpserver \
   --namespace jumpserver --create-namespace \
   --set core.config.secretKey="REPLACE_WITH_RANDOM_STRING" \
   --set core.config.bootstrapToken="REPLACE_WITH_RANDOM_STRING" \
-  --set global.storageClass=jumpserver-data \
   --set externalDatabase.engine=postgresql \
   --set externalDatabase.host=jms-postgresql \
   --set externalDatabase.port=5432 \

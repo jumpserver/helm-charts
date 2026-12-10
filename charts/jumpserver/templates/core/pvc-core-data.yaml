@@ -1,4 +1,5 @@
 {{- if and .Values.core.enabled (not .Values.core.persistence.existingClaim)}}
+{{- $storageClassName := include "jumpserver.storageClass" (dict "root" $ "claim" (printf "%s-jms-core-data" (include "jumpserver.fullname" $)) "persistence" .Values.core.persistence) | trim }}
 {{- with .Values.core }}
 {{- $fullName := include "jumpserver.fullname" $ }}
 
@@ -26,5 +27,7 @@ spec:
     requests:
       storage: {{ .persistence.size | quote }}
       {{- end }}
-  storageClassName: {{ include "jumpserver.core.storageClass" . }}
+  {{- with $storageClassName }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
 {{- end }}

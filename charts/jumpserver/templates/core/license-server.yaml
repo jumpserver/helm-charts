@@ -39,7 +39,9 @@ metadata:
     helm.sh/resource-policy: keep
 spec:
   accessModes: ["ReadWriteOnce"]
-  storageClassName: {{ include "jumpserver.core.storageClass" . | trim | quote }}
+  {{- with include "jumpserver.storageClass" (dict "root" $ "claim" $name "persistence" .Values.core.persistence) | trim }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
   resources:
     requests:
       storage: 1Gi

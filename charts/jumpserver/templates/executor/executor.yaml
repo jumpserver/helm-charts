@@ -3,6 +3,10 @@
 {{- $name := include "jumpserver.executorName" . }}
 {{- $image := printf "%s/%s/ansible-executor:%s" (default $cfg.image.registry .Values.global.imageRegistry) (default "jumpserver" .Values.global.imageOwner) (include "jumpserver.imageTag" .) }}
 {{- $policy := default $cfg.image.pullPolicy .Values.global.imagePullPolicy }}
+{{- $persistence := deepCopy $cfg.persistence }}
+{{- if not $persistence.storageClassName }}
+{{- $_ := set $persistence "storageClassName" .Values.core.persistence.storageClassName }}
+{{- end }}
 {{- if not $cfg.persistence.existingClaim }}
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -13,7 +17,9 @@ metadata:
   annotations:
     helm.sh/resource-policy: keep
 spec:
-  storageClassName: {{ .Values.global.storageClass | default $cfg.persistence.storageClassName | default .Values.core.persistence.storageClassName | quote }}
+{{- with include "jumpserver.storageClass" (dict "root" $ "claim" $name "persistence" $persistence) | trim }}
+  storageClassName: {{ . | quote }}
+{{- end }}
   accessModes: {{ $cfg.persistence.accessModes | default .Values.core.persistence.accessModes | toJson }}
   resources:
     requests:

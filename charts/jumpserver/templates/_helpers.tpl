@@ -138,55 +138,69 @@ Define JumpServer redis.
 {{- end -}}
 
 {{/*
-Define JumpServer StorageClass.
+Resolve the StorageClass of a PersistentVolumeClaim.
+
+The helper returns "" when the field should be left out of the manifest, so the
+cluster default StorageClass applies to new claims.
+
+Order of precedence:
+1. An explicitly configured class: the component's persistence.storageClassName
+   wins over global.storageClass, so a component can opt out of the global
+   value;
+2. Otherwise, the class a pre-existing claim of the same name is already bound
+   with. spec.storageClassName is immutable after creation, so keeping the old
+   value is the only way to upgrade a release installed before the default
+   became empty. lookup returns nothing outside a live cluster (helm template,
+   helm lint, some GitOps renderers), which is fine: a dry run then renders the
+   manifest a fresh install would produce.
+
+Input: a dict with "root" (the top-level context), "claim" (the PVC name) and
+optionally "persistence" (the component's persistence values).
 */}}
-
-{{- define "jumpserver.core.storageClass" -}}
-{{- if .Values.global.storageClass }}
-{{- .Values.global.storageClass }}
+{{- define "jumpserver.storageClass" -}}
+{{- $persistence := default dict .persistence -}}
+{{- $configured := $persistence.storageClassName | default .root.Values.global.storageClass -}}
+{{- if $configured -}}
+{{- $configured | trim -}}
 {{- else -}}
-{{- .Values.core.persistence.storageClassName -}}
+{{- $existing := lookup "v1" "PersistentVolumeClaim" .root.Release.Namespace .claim -}}
+{{- with $existing -}}
+{{- with .spec -}}
+{{- .storageClassName -}}
 {{- end -}}
 {{- end -}}
-
-{{- define "jumpserver.koko.storageClass" -}}
-{{- if .Values.global.storageClass }}
-{{- .Values.global.storageClass }}
-{{- else -}}
-{{- .Values.koko.persistence.storageClassName -}}
 {{- end -}}
 {{- end -}}
 
-{{- define "jumpserver.razor.storageClass" -}}
-{{- if .Values.global.storageClass }}
-{{- .Values.global.storageClass }}
-{{- else -}}
-{{- .Values.razor.persistence.storageClassName -}}
+{{/*
+Trusted domains for Core. The Ingress hosts are always included so that
+CSRF checks pass for the URLs users actually visit; core.config.domains and
+the legacy core.env.DOMAINS entry are appended for anything else.
+*/}}
+{{- define "jumpserver.domains" -}}
+{{- $domains := list -}}
+{{- if .Values.ingress.enabled -}}
+{{- range .Values.ingress.hosts -}}
+{{- $domains = append $domains (trim (toString .)) -}}
 {{- end -}}
 {{- end -}}
-
-{{- define "jumpserver.xrdp.storageClass" -}}
-{{- if .Values.global.storageClass }}
-{{- .Values.global.storageClass }}
-{{- else -}}
-{{- .Values.xrdp.persistence.storageClassName -}}
+{{- $extra := .Values.core.config.domains -}}
+{{- if kindIs "slice" $extra -}}
+{{- range $extra -}}
+{{- $domains = append $domains (trim (toString .)) -}}
+{{- end -}}
+{{- else if $extra -}}
+{{- range splitList "," (toString $extra) -}}
+{{- $domains = append $domains (trim .) -}}
 {{- end -}}
 {{- end -}}
-
-{{- define "jumpserver.video.storageClass" -}}
-{{- if .Values.global.storageClass }}
-{{- .Values.global.storageClass }}
-{{- else -}}
-{{- .Values.video.persistence.storageClassName -}}
+{{- $legacy := get (default dict .Values.core.env) "DOMAINS" -}}
+{{- if $legacy -}}
+{{- range splitList "," (toString $legacy) -}}
+{{- $domains = append $domains (trim .) -}}
 {{- end -}}
 {{- end -}}
-
-{{- define "jumpserver.web.storageClass" -}}
-{{- if .Values.global.storageClass }}
-{{- .Values.global.storageClass }}
-{{- else -}}
-{{- .Values.web.persistence.storageClassName -}}
-{{- end -}}
+{{- join "," (compact (uniq $domains)) -}}
 {{- end -}}
 
 {{/* A custom handler replaces the default HTTP handler when Helm merges values. */}}
