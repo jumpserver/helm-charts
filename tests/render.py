@@ -91,4 +91,15 @@ assert "old-magnus" in str(pod(old, "jms-razor")["volumes"])
 assert ("PersistentVolumeClaim", "sample-jumpserver-jms-magnus-data") not in old
 assert "exec" not in pod(old, "jms-core")["containers"][0]["livenessProbe"]
 assert "identity" in str(pod(old, "jms-core")["volumes"])
-print("CE, offline EE, component switches and upgrade overrides passed")
+assert all("storageClassName" not in obj["spec"]
+           for (kind, _), obj in ce.items() if kind == "PersistentVolumeClaim")
+assert all("ingressClassName" not in obj["spec"] for (kind, _), obj in ce.items() if kind == "Ingress")
+assert {e["name"]: e.get("value") for e in pod(ce, "jms-core")["containers"][0]["env"]}["DOMAINS"] == \
+    "test.jumpserver.org"
+pinned = render("--set", "global.storageClass=fast,ingress.className=nginx")
+assert all(obj["spec"]["storageClassName"] == "fast"
+           for (kind, _), obj in pinned.items() if kind == "PersistentVolumeClaim")
+assert all(obj["spec"]["ingressClassName"] == "nginx" for (kind, _), obj in pinned.items() if kind == "Ingress")
+hidden = render("--set", "ingress.enabled=false")
+assert "DOMAINS" not in {e["name"] for e in pod(hidden, "jms-core")["containers"][0]["env"]}
+print("CE, offline EE, component switches, upgrade overrides, storage and ingress defaults passed")
