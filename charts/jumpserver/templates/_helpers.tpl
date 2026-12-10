@@ -144,8 +144,9 @@ The helper returns "" when the field should be left out of the manifest, so the
 cluster default StorageClass applies to new claims.
 
 Order of precedence:
-1. An explicitly configured class (global.storageClass, then the component's
-   persistence.storageClassName);
+1. An explicitly configured class: the component's persistence.storageClassName
+   wins over global.storageClass, so a component can opt out of the global
+   value;
 2. Otherwise, the class a pre-existing claim of the same name is already bound
    with. spec.storageClassName is immutable after creation, so keeping the old
    value is the only way to upgrade a release installed before the default
@@ -158,10 +159,7 @@ optionally "persistence" (the component's persistence values).
 */}}
 {{- define "jumpserver.storageClass" -}}
 {{- $persistence := default dict .persistence -}}
-{{- $configured := .root.Values.global.storageClass -}}
-{{- if not $configured -}}
-{{- $configured = $persistence.storageClassName -}}
-{{- end -}}
+{{- $configured := $persistence.storageClassName | default .root.Values.global.storageClass -}}
 {{- if $configured -}}
 {{- $configured | trim -}}
 {{- else -}}

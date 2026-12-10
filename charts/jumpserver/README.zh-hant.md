@@ -143,7 +143,7 @@ kubectl -n jumpserver port-forward svc/jms-k8s-jumpserver-jms-koko 2222:2222
 | `global.imageRegistry` | 映像倉庫位址，設定後覆蓋各元件的 `image.registry` | `docker.io` |
 | `global.imageOwner` | 映像倉庫命名空間 | `jumpserver` |
 | `global.imagePullSecrets` | 私有倉庫拉取憑證列表 | `[]` |
-| `global.storageClass` | 全域 StorageClass，設定後覆蓋各元件的 `persistence.storageClassName`；留空使用叢集預設 StorageClass | `""` |
+| `global.storageClass` | 全域 StorageClass，供未單獨指定 `persistence.storageClassName` 的元件使用；留空使用叢集預設 StorageClass | `""` |
 
 ### 資料庫
 

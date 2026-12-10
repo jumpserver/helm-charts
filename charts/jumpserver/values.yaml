@@ -8,6 +8,7 @@ fullnameOverride: ""
 ## @param global.imageRegistry Global Docker image registry
 ## @param global.imagePullSecrets Global Docker registry secret names as an array
 ## @param global.storageClass Global StorageClass for Persistent Volume(s). Leave empty to use the cluster default StorageClass.
+## A component's own persistence.storageClassName takes precedence over this value.
 ## On upgrade, an existing claim keeps the class it was created with even when this is empty,
 ## because storageClassName is immutable on a bound PVC.
 ## @param global.redis.password Global Redis™ password (overrides `externalRedis.password`)

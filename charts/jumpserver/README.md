@@ -143,7 +143,7 @@ Kubernetes allocates NodePorts by default. To pin a port, set a value such as `k
 | `global.imageRegistry` | Image registry; overrides each component's `image.registry` | `docker.io` |
 | `global.imageOwner` | Image registry namespace | `jumpserver` |
 | `global.imagePullSecrets` | Image pull secrets for a private registry | `[]` |
-| `global.storageClass` | Global StorageClass; overrides each component's `persistence.storageClassName`. Empty uses the cluster default StorageClass | `""` |
+| `global.storageClass` | Global StorageClass; used by components that do not set their own `persistence.storageClassName`. Empty uses the cluster default StorageClass | `""` |
 
 ### Database
 

@@ -111,6 +111,16 @@ assert claims["sample-jumpserver-executor"] == "core-sc"
 assert claims["sample-jumpserver-jms-kael-data"] == "koko-sc"
 assert claims["sample-jumpserver-jms-koko-data"] == "koko-sc"
 assert claims["sample-jumpserver-jms-web-logs"] is None
+# A component-level class wins over global.storageClass, so one component can
+# opt out of the global value while the rest keep it.
+override = render("--set", "global.storageClass=global-sc,"
+                  "core.persistence.storageClassName=core-sc")
+claims = {name: obj["spec"].get("storageClassName")
+          for (kind, name), obj in override.items() if kind == "PersistentVolumeClaim"}
+assert claims["sample-jumpserver-jms-core-data"] == "core-sc"
+assert claims["sample-jumpserver-executor"] == "core-sc"
+assert claims["sample-jumpserver-jms-koko-data"] == "global-sc"
+assert claims["sample-jumpserver-jms-kael-data"] == "global-sc"
 hidden = render("--set", "ingress.enabled=false")
 assert "DOMAINS" not in {e["name"] for e in pod(hidden, "jms-core")["containers"][0]["env"]}
 # lookup returns nothing outside a cluster, so an offline render must behave
