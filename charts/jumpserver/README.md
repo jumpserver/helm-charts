@@ -46,7 +46,7 @@ helm template jms ./charts/jumpserver -f site.yaml -f examples/rc13-k3s.yaml
 - Helm 3.0+
 - PostgreSQL (default) or MySQL, reachable from the cluster
 - Redis, or Redis Sentinel
-- A `ReadWriteMany` capable StorageClass, named `jumpserver-data` by default
+- A `ReadWriteMany` capable StorageClass, or the cluster default one
 - An Ingress controller or LoadBalancer for exposing the web and SSH services in production
 
 ## Installation
@@ -209,7 +209,7 @@ The following parameters apply to most components. Replace `<component>` with th
 | `<component>.env` | Additional environment variables as a `KEY: value` map | see `values.yaml` |
 | `<component>.service.type` | Service type: `ClusterIP`, `LoadBalancer`, or `NodePort` | `ClusterIP` |
 | `<component>.service.<port>` | Component ports; see the components table above | see `values.yaml` |
-| `<component>.persistence.storageClassName` | StorageClass for persistence | `jumpserver-data` |
+| `<component>.persistence.storageClassName` | StorageClass for persistence. Empty uses the cluster default StorageClass | `""` |
 | `<component>.persistence.accessModes` | Access modes | `ReadWriteMany` |
 | `<component>.persistence.size` | Storage size | see the components table above |
 | `<component>.persistence.existingClaim` | Use an existing PVC; no PVC is created when set | `""` |
@@ -288,7 +288,7 @@ When upgrading from standalone Lion:
 
 ```yaml
 global:
-  storageClass: jumpserver-data
+  storageClass: ""
 
 core:
   config:
@@ -329,7 +329,6 @@ helm upgrade --install jms-k8s jumpserver/jumpserver \
   --namespace jumpserver --create-namespace \
   --set core.config.secretKey="REPLACE_WITH_RANDOM_STRING" \
   --set core.config.bootstrapToken="REPLACE_WITH_RANDOM_STRING" \
-  --set global.storageClass=jumpserver-data \
   --set externalDatabase.engine=postgresql \
   --set externalDatabase.host=jms-postgresql \
   --set externalDatabase.port=5432 \

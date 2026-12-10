@@ -46,7 +46,7 @@ helm template jms ./charts/jumpserver -f site.yaml -f examples/rc13-k3s.yaml
 - Helm 3.0+
 - PostgreSQL（默认）或 MySQL，需可被集群访问
 - Redis，或 Redis Sentinel
-- 支持 `ReadWriteMany` 的 StorageClass，默认名称为 `jumpserver-data`
+- 支持 `ReadWriteMany` 的 StorageClass，未指定时使用集群默认 StorageClass
 - 生产环境建议使用 Ingress Controller 或 LoadBalancer 暴露 Web 与 SSH 服务
 
 ## 安装
@@ -209,7 +209,7 @@ kubectl -n jumpserver port-forward svc/jms-k8s-jumpserver-jms-koko 2222:2222
 | `<component>.env` | 附加环境变量，使用 `KEY: value` 键值对 | 见 `values.yaml` |
 | `<component>.service.type` | Service 类型，支持 `ClusterIP`、`LoadBalancer`、`NodePort` | `ClusterIP` |
 | `<component>.service.<port>` | 组件端口，详见上方组件表 | 见 `values.yaml` |
-| `<component>.persistence.storageClassName` | 持久化 StorageClass | `jumpserver-data` |
+| `<component>.persistence.storageClassName` | 持久化 StorageClass，留空使用集群默认 StorageClass | `""` |
 | `<component>.persistence.accessModes` | 访问模式 | `ReadWriteMany` |
 | `<component>.persistence.size` | 存储容量 | 见上方组件表 |
 | `<component>.persistence.existingClaim` | 使用已有 PVC；设置后不再创建 PVC | `""` |
@@ -288,7 +288,7 @@ v5 起图形会话已合并到 Koko，不再部署独立 Lion。请使用包含�
 
 ```yaml
 global:
-  storageClass: jumpserver-data
+  storageClass: ""
 
 core:
   config:
@@ -329,7 +329,6 @@ helm upgrade --install jms-k8s jumpserver/jumpserver \
   --namespace jumpserver --create-namespace \
   --set core.config.secretKey="REPLACE_WITH_RANDOM_STRING" \
   --set core.config.bootstrapToken="REPLACE_WITH_RANDOM_STRING" \
-  --set global.storageClass=jumpserver-data \
   --set externalDatabase.engine=postgresql \
   --set externalDatabase.host=jms-postgresql \
   --set externalDatabase.port=5432 \
