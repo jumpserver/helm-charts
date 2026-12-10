@@ -178,7 +178,7 @@ kubectl -n jumpserver port-forward svc/jms-k8s-jumpserver-jms-koko 2222:2222
 | 參數 | 描述 | 預設值 |
 | --- | --- | --- |
 | `ingress.enabled` | 是否啟用 Ingress | `true` |
-| `ingress.className` | IngressClass 名稱；留空由叢集選擇預設 IngressClass | `""` |
+| `ingress.className` | IngressClass 名稱；預設註解掉，由叢集選擇預設 IngressClass | `nil` |
 | `ingress.annotations` | Ingress 註解，預設包含 nginx 的請求體大小與 WebSocket 設定 | 見 `values.yaml` |
 | `ingress.hosts` | 存取網域列表 | `["test.jumpserver.org"]` |
 | `ingress.tls` | TLS 設定 | `[]` |

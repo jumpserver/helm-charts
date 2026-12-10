@@ -178,7 +178,7 @@ Kubernetes allocates NodePorts by default. To pin a port, set a value such as `k
 | Value | Description | Default |
 | --- | --- | --- |
 | `ingress.enabled` | Whether to create an Ingress | `true` |
-| `ingress.className` | IngressClass name; empty lets the cluster use its default IngressClass | `""` |
+| `ingress.className` | IngressClass name; commented out by default, so the cluster uses its default IngressClass | `nil` |
 | `ingress.annotations` | Ingress annotations; body size and WebSocket settings are preconfigured for nginx | see `values.yaml` |
 | `ingress.hosts` | Access domains | `["test.jumpserver.org"]` |
 | `ingress.tls` | TLS configuration | `[]` |

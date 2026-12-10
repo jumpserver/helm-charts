@@ -86,7 +86,7 @@ GRANT ALL ON SCHEMA public TO jumpserver;
 
 ### 3.1 默认行为
 
-`global.storageClass` 和 `ingress.className` 默认都是空字符串。**留空表示“使用集群的默认 StorageClass / IngressClass”**，字段不会写进 manifest，由 API server 补默认值。
+`global.storageClass` 默认为空字符串，`ingress.className` 默认不定义。**两者都不指定即为“使用集群的默认 StorageClass / IngressClass”**，对应字段不会写进 manifest，由 API server 补默认值。
 
 确认集群当前的默认值：
 

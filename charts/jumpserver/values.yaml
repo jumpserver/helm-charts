@@ -62,9 +62,9 @@ serviceAccount:
 
 ingress:
   enabled: true
-  ## IngressClass to use. Leave empty to let the cluster pick its default
-  ## IngressClass; set a name only when the controller is not the default one.
-  className: ""
+  ## Uncomment to pin an IngressClass. Left commented out, the field is omitted
+  ## and the cluster applies its own default IngressClass.
+  # className: nginx
   annotations:
     # kubernetes.io/tls-acme: "true"
     # Deprecated in favor of ingress.className. Set it here only if the
