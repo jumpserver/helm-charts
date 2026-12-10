@@ -39,7 +39,7 @@ metadata:
     helm.sh/resource-policy: keep
 spec:
   accessModes: ["ReadWriteOnce"]
-  {{- with include "jumpserver.core.storageClass" . | trim }}
+  {{- with include "jumpserver.storageClass" (dict "root" $ "claim" $name "persistence" .Values.core.persistence) | trim }}
   storageClassName: {{ . | quote }}
   {{- end }}
   resources:

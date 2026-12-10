@@ -1,5 +1,5 @@
 {{- if and .Values.xpack.enabled .Values.xrdp.enabled (not .Values.xrdp.persistence.existingClaim)}}
-{{- $storageClassName := include "jumpserver.xrdp.storageClass" $ | trim }}
+{{- $storageClassName := include "jumpserver.storageClass" (dict "root" $ "claim" (printf "%s-jms-xrdp-data" (include "jumpserver.fullname" $)) "persistence" .Values.xrdp.persistence) | trim }}
 {{- with .Values.xrdp }}
 {{- $fullName := include "jumpserver.fullname" $ }}
 

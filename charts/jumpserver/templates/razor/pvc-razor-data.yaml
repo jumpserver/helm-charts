@@ -1,5 +1,5 @@
 {{- if and .Values.xpack.enabled .Values.razor.enabled (not .Values.razor.persistence.existingClaim)}}
-{{- $storageClassName := include "jumpserver.razor.storageClass" $ | trim }}
+{{- $storageClassName := include "jumpserver.storageClass" (dict "root" $ "claim" (printf "%s-jms-razor-data" (include "jumpserver.fullname" $)) "persistence" .Values.razor.persistence) | trim }}
 {{- with .Values.razor }}
 {{- $fullName := include "jumpserver.fullname" $ }}
 

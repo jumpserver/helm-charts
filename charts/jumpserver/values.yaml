@@ -8,7 +8,8 @@ fullnameOverride: ""
 ## @param global.imageRegistry Global Docker image registry
 ## @param global.imagePullSecrets Global Docker registry secret names as an array
 ## @param global.storageClass Global StorageClass for Persistent Volume(s). Leave empty to use the cluster default StorageClass.
-## On upgrade, keep the class the release was installed with: storageClassName is immutable on an existing PVC.
+## On upgrade, an existing claim keeps the class it was created with even when this is empty,
+## because storageClassName is immutable on a bound PVC.
 ## @param global.redis.password Global Redis™ password (overrides `externalRedis.password`)
 ##
 global:
@@ -174,8 +175,9 @@ core:
     #   memory: 1024Mi
 
   persistence:
-    ## Empty leaves storageClassName unset, so Kubernetes binds with the
-    ## default StorageClass of the cluster.
+    ## Empty leaves storageClassName unset on new claims, so Kubernetes binds
+    ## with the default StorageClass of the cluster. An existing claim keeps
+    ## the class it was already created with.
     storageClassName: ""
     accessModes:
       - ReadWriteMany

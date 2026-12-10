@@ -138,54 +138,39 @@ Define JumpServer redis.
 {{- end -}}
 
 {{/*
-Define JumpServer StorageClass.
+Resolve the StorageClass of a PersistentVolumeClaim.
+
+The helper returns "" when the field should be left out of the manifest, so the
+cluster default StorageClass applies to new claims.
+
+Order of precedence:
+1. An explicitly configured class (global.storageClass, then the component's
+   persistence.storageClassName);
+2. Otherwise, the class a pre-existing claim of the same name is already bound
+   with. spec.storageClassName is immutable after creation, so keeping the old
+   value is the only way to upgrade a release installed before the default
+   became empty. lookup returns nothing outside a live cluster (helm template,
+   helm lint, some GitOps renderers), which is fine: a dry run then renders the
+   manifest a fresh install would produce.
+
+Input: a dict with "root" (the top-level context), "claim" (the PVC name) and
+optionally "persistence" (the component's persistence values).
 */}}
-
-{{- define "jumpserver.core.storageClass" -}}
-{{- if .Values.global.storageClass }}
-{{- .Values.global.storageClass }}
+{{- define "jumpserver.storageClass" -}}
+{{- $persistence := default dict .persistence -}}
+{{- $configured := .root.Values.global.storageClass -}}
+{{- if not $configured -}}
+{{- $configured = $persistence.storageClassName -}}
+{{- end -}}
+{{- if $configured -}}
+{{- $configured | trim -}}
 {{- else -}}
-{{- .Values.core.persistence.storageClassName -}}
+{{- $existing := lookup "v1" "PersistentVolumeClaim" .root.Release.Namespace .claim -}}
+{{- with $existing -}}
+{{- with .spec -}}
+{{- .storageClassName -}}
 {{- end -}}
 {{- end -}}
-
-{{- define "jumpserver.koko.storageClass" -}}
-{{- if .Values.global.storageClass }}
-{{- .Values.global.storageClass }}
-{{- else -}}
-{{- .Values.koko.persistence.storageClassName -}}
-{{- end -}}
-{{- end -}}
-
-{{- define "jumpserver.razor.storageClass" -}}
-{{- if .Values.global.storageClass }}
-{{- .Values.global.storageClass }}
-{{- else -}}
-{{- .Values.razor.persistence.storageClassName -}}
-{{- end -}}
-{{- end -}}
-
-{{- define "jumpserver.xrdp.storageClass" -}}
-{{- if .Values.global.storageClass }}
-{{- .Values.global.storageClass }}
-{{- else -}}
-{{- .Values.xrdp.persistence.storageClassName -}}
-{{- end -}}
-{{- end -}}
-
-{{- define "jumpserver.video.storageClass" -}}
-{{- if .Values.global.storageClass }}
-{{- .Values.global.storageClass }}
-{{- else -}}
-{{- .Values.video.persistence.storageClassName -}}
-{{- end -}}
-{{- end -}}
-
-{{- define "jumpserver.web.storageClass" -}}
-{{- if .Values.global.storageClass }}
-{{- .Values.global.storageClass }}
-{{- else -}}
-{{- .Values.web.persistence.storageClassName -}}
 {{- end -}}
 {{- end -}}
 
