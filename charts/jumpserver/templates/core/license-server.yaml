@@ -1,4 +1,7 @@
 {{- if and .Values.core.enabled .Values.xpack.enabled }}
+{{- if semverCompare "<1.30-0" .Capabilities.KubeVersion.Version }}
+{{- fail "JDMC requires Kubernetes 1.30+ with recursive read-only mounts enabled" }}
+{{- end }}
 {{- $name := include "jumpserver.licenseName" . }}
 {{- $secret := include "jumpserver.licenseSecret" . }}
 {{- $registry := .Values.global.imageRegistry | default .Values.core.image.registry }}
@@ -80,12 +83,35 @@ spec:
         app.kubernetes.io/instance: {{ .Release.Name }}
     spec:
       serviceAccountName: {{ include "jumpserver.licenseServiceAccountName" . }}
-      automountServiceAccountToken: true
+      automountServiceAccountToken: false
       {{- include "jumpserver.imagePullSecrets" $ | nindent 6 }}
       securityContext:
         fsGroup: 65532
         runAsNonRoot: true
         runAsUser: 65532
+      initContainers:
+        - name: jdmc-node-identity
+          image: {{ .Values.xpack.licenseImage | default $image | quote }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy | default .Values.core.image.pullPolicy }}
+          command: ["/dist/license/jdmc-license", "init-hardware"]
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+            runAsNonRoot: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            seccompProfile:
+              type: RuntimeDefault
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: host-root
+              mountPath: /host
+              readOnly: true
+              mountPropagation: None
+              recursiveReadOnly: Enabled
+            - name: node-identity
+              mountPath: /run/jdmc-node
       containers:
         - name: jms-jdmc
           image: {{ .Values.xpack.licenseImage | default $image | quote }}
@@ -107,12 +133,41 @@ spec:
             httpGet: {scheme: HTTPS, port: https, path: /ready}
             periodSeconds: 5
           volumeMounts:
+            - name: node-identity
+              mountPath: /run/jdmc-node
+              readOnly: true
+            - name: api-access
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
             - name: license
               mountPath: /data/jdmc/data/media/license
             - name: identity
               mountPath: /data/jdmc/config
               readOnly: true
       volumes:
+        - name: host-root
+          hostPath:
+            path: /
+            type: Directory
+        - name: node-identity
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        # Only the license server calls the Kubernetes API.
+        - name: api-access
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - {key: ca.crt, path: ca.crt}
+              - downwardAPI:
+                  items:
+                    - path: namespace
+                      fieldRef:
+                        fieldPath: metadata.namespace
         - name: license
           persistentVolumeClaim:
             claimName: {{ .Values.xpack.licenseExistingClaim | default $name }}

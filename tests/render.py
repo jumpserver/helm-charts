@@ -49,6 +49,8 @@ def images(objects):
 
 
 ce = render()
+assert not any("hostPath" in v for (kind, _), obj in ce.items() if kind == "Deployment"
+               for v in obj["spec"]["template"]["spec"].get("volumes", []))
 assert {s.split("/")[-1].split(":")[0] for s in images(ce)} == {"core", "koko", "web", "ansible-executor"}
 assert "/jdmc/" not in nginx(ce) and "/kael/" in nginx(ce)
 ee = render("-f", str(ROOT / "examples/rc13-k3s.yaml"))
@@ -73,6 +75,36 @@ core = pod(ee, "jms-core")
 assert core["containers"][0]["args"] == ["start", "all"]
 assert "check_celery.sh" in str(core["containers"][0]["livenessProbe"])
 assert [c["name"] for c in core["initContainers"]] == ["wait-executor", "jdmc-address"]
+jdmc = pod(ee, "jdmc")
+init, = jdmc["initContainers"]
+server, = jdmc["containers"]
+assert init["command"] == ["/dist/license/jdmc-license", "init-hardware"]
+assert init["image"] == server["image"]
+assert init["securityContext"]["runAsUser"] == 0 and not init["securityContext"]["runAsNonRoot"]
+assert jdmc["securityContext"]["runAsNonRoot"] and jdmc["securityContext"]["runAsUser"] == 65532
+assert not jdmc["automountServiceAccountToken"]
+for c in (init, server):
+    sc = c["securityContext"]
+    assert sc["readOnlyRootFilesystem"] and not sc["allowPrivilegeEscalation"]
+    assert sc["capabilities"] == {"drop": ["ALL"]}
+vols = {v["name"]: v for v in jdmc["volumes"]}
+assert vols["host-root"]["hostPath"] == {"path": "/", "type": "Directory"}
+assert vols["node-identity"]["emptyDir"]["medium"] == "Memory"
+assert "serviceAccountToken" in vols["api-access"]["projected"]["sources"][0]
+init_mounts = {m["name"]: m for m in init["volumeMounts"]}
+assert set(init_mounts) == {"host-root", "node-identity"}
+assert init_mounts["host-root"] == {
+    "name": "host-root", "mountPath": "/host", "readOnly": True,
+    "mountPropagation": "None", "recursiveReadOnly": "Enabled",
+}
+server_mounts = {m["name"]: m for m in server["volumeMounts"]}
+assert "host-root" not in server_mounts
+assert server_mounts["api-access"]["mountPath"] == "/var/run/secrets/kubernetes.io/serviceaccount"
+assert server_mounts["node-identity"]["readOnly"]
+assert init_mounts["node-identity"]["mountPath"] == server_mounts["node-identity"]["mountPath"] == "/run/jdmc-node"
+assert not any("hostPath" in v for (kind, name), obj in ee.items()
+               if kind == "Deployment" and name != "sample-jumpserver-jdmc"
+               for v in obj["spec"]["template"]["spec"].get("volumes", []))
 assert ("NetworkPolicy", "sample-jumpserver-executor") in ee
 assert "keys/client" not in str(pod(ee, "executor")["containers"])
 assert "keys/server" not in str(core)
@@ -80,7 +112,9 @@ for svc, ports in [("koko", {2222, 5000, 5001, 8083}), ("razor", {3389, 5525, 15
     assert {p["port"] for p in ee["Service", "sample-jumpserver-jms-" + svc]["spec"]["ports"]} == ports
 custom = render("--set", "xpack.enabled=true,xrdp.enabled=true,razor.enabled=false,video.enabled=false,"
                 "ansibleExecutor.enabled=false,koko.kaelEnabled=false,global.imageRegistry=mirror.test,"
+                "xpack.licenseImage=mirror.test/custom-jdmc:fixture,"
                 "global.imagePullSecrets[0].name=pull,global.imagePullSecrets[1].name=backup,serviceAccount.create=true")
+assert pod(custom, "jdmc")["initContainers"][0]["image"] == "mirror.test/custom-jdmc:fixture"
 assert all(img.startswith("mirror.test/") for img in images(custom))
 assert pod(custom, "jms-xrdp") and "/razor/" not in nginx(custom) and "/kael/" not in nginx(custom)
 assert all(not name.endswith(("-executor", "-razor", "-video", "-kael-data", "-nec-data", "-magnus-data"))
