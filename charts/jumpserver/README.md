@@ -186,6 +186,8 @@ Kubernetes allocates NodePorts by default. To pin a port, set a value such as `k
 
 ### ServiceAccount
 
+**Single-node EE licensing** requires a matching JDMC image with `init-hardware`, readable node DMI identifiers and [recursive read-only mounts](https://kubernetes.io/docs/concepts/storage/volumes/#recursive-read-only-mounts) (Kubernetes 1.30+, stable in 1.33, Linux 5.12+ and a compatible runtime). The `jdmc-node-identity` init container runs as root and mounts the host's `/` recursively read-only at `/host`. This exposes sensitive files to the init image. Use only a trusted image and check your admission policies. The non-root server receives the fingerprint through a read-only memory volume. A hardware change or rescheduling to a different node can require a new license. Older machine codes are incompatible.
+
 With `xpack.enabled=true`, deploy matching V5 images. The shared `jdmc` image starts the license server by default. The host installer extracts `/dist` separately. One license-only JDMC serves the original HTTPS/SSO flow on port 9898. Only its ServiceAccount can get the release Namespace for machine identity. Core resolves `jdmc.host.internal` in an init container. The installer needs ClusterRole and ClusterRoleBinding creation rights. Override `xpack.licenseImage` or `xpack.licenseExistingClaim` as needed. A dedicated 1 GiB PVC is retained on uninstall. Helm reuses the generated Secret on upgrade via lookup. Offline renders and GitOps should set `xpack.licenseExistingSecret` (keys: `callback-ca.crt`, `tls.crt`, `tls.key`, `session-secret`, `enrollment-secret`, `node-name`, `port`; certificate SAN `jdmc.host.internal`, port 9898).
 
 | Value | Description | Default |

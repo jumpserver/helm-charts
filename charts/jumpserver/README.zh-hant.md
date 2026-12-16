@@ -186,6 +186,8 @@ kubectl -n jumpserver port-forward svc/jms-k8s-jumpserver-jms-koko 2222:2222
 
 ### ServiceAccount
 
+**單節點企業版授權**需要包含 `init-hardware` 的配套 JDMC 映像、可讀取的節點 DMI 識別資訊及[遞迴唯讀掛載](https://kubernetes.io/docs/concepts/storage/volumes/#recursive-read-only-mounts)支援（Kubernetes 1.30 起提供，1.33 起穩定，需要 Linux 5.12 以上及相容的執行環境）。`jdmc-node-identity` 初始化容器以 root 執行，將主機 `/` 遞迴唯讀掛載到 `/host`。該容器仍可讀取主機敏感檔案，請使用可信任的映像並檢查叢集准入政策。常駐服務以非 root 身分透過唯讀記憶體磁碟區讀取指紋。舊機器碼不相容，更換硬體或調度至其他節點後可能需要重新簽發授權。
+
 啟用 `xpack.enabled=true` 時請部署配套 V5 映像。主機安裝程式從共用的 `jdmc` 映像擷取 `/dist`，K8s 使用映像預設進入點啟動授權服務。獨立的 JDMC 授權容器透過 HTTPS 9898 提供原有單一登入和授權功能。只有 JDMC 的專用 ServiceAccount 讀取目前的 Namespace。安裝者需要建立 ClusterRole 和 ClusterRoleBinding 的權限。Core 的初始化容器解析 `jdmc.host.internal`。可設定 `xpack.licenseImage` 和 `xpack.licenseExistingClaim`。預設建立 1 GiB 獨立卷，解除安裝後保留。Helm 升級時透過 lookup 沿用原 Secret。離線渲染及 GitOps 請設定 `xpack.licenseExistingSecret`，欄位為 `callback-ca.crt`、`tls.crt`、`tls.key`、`session-secret`、`enrollment-secret`、`node-name`、`port`，憑證 SAN 為 `jdmc.host.internal`，連接埠為 9898。
 
 | 參數 | 描述 | 預設值 |
