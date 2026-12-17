@@ -80,9 +80,9 @@ spec:
               containerPort: 3390
               protocol: TCP
           livenessProbe:
-            {{- toYaml .livenessProbe | nindent 12}}
+            {{- include "jumpserver.healthProbe" (dict "probe" .livenessProbe "defaultHandler" "tcpSocket") | nindent 12 }}
           readinessProbe:
-            {{- toYaml (.readinessProbe | default .livenessProbe) | nindent 12 }}
+            {{- include "jumpserver.healthProbe" (dict "probe" (.readinessProbe | default .livenessProbe) "defaultHandler" "tcpSocket") | nindent 12 }}
           resources:
             {{- toYaml .resources | nindent 12 }}
           volumeMounts:

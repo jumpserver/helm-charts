@@ -84,9 +84,9 @@ spec:
               containerPort: {{ .service.web.port }}
               protocol: TCP
           livenessProbe:
-            {{- toYaml .livenessProbe | nindent 12 }}
+            {{- include "jumpserver.healthProbe" (dict "probe" .livenessProbe "defaultHandler" "httpGet") | nindent 12 }}
           readinessProbe:
-            {{- toYaml (.readinessProbe | default .livenessProbe) | nindent 12 }}
+            {{- include "jumpserver.healthProbe" (dict "probe" (.readinessProbe | default .livenessProbe) "defaultHandler" "httpGet") | nindent 12 }}
           resources:
             {{- toYaml .resources | nindent 12 }}
           volumeMounts:
