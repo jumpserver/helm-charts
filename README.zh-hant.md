@@ -24,7 +24,7 @@ Chart 版本與對應的 JumpServer 版本請見 [Chart.yaml](https://github.com
 | Helm | 3.0+ |
 | 資料庫 | PostgreSQL（預設）或 MySQL，需可被叢集存取 |
 | 快取 | Redis，或 Redis Sentinel |
-| 儲存 | 支援 `ReadWriteMany` 的 StorageClass，預設名稱為 `jumpserver-data` |
+| 儲存 | 支援 `ReadWriteMany` 的 StorageClass，未指定時使用叢集預設 StorageClass |
 | 入口 | Ingress Controller（預設啟用 Ingress），或 LoadBalancer / NodePort |
 
 > Chart 不會部署資料庫、Redis 和 StorageClass，請提前準備好。儲存、資料庫與 Redis 的詳細參數見 [Chart 說明文件](https://github.com/jumpserver/helm-charts/blob/main/charts/jumpserver/README.zh-hant.md)。
@@ -60,7 +60,7 @@ wget https://raw.githubusercontent.com/jumpserver/helm-charts/main/charts/jumpse
 
 ```yaml
 global:
-  storageClass: jumpserver-data
+  storageClass: ""
 
 core:
   config:

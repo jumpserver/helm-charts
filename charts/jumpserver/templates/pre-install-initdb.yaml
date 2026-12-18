@@ -81,7 +81,7 @@ spec:
             - name: REDIS_PASSWORD
               value: {{ include "jumpserver.redis.password" $ | quote }}
             {{- end }}
-            {{- range $key, $val := .env }}
+            {{- range $key, $val := omit (default dict .env) "DOMAINS" }}
             - name: {{ $key }}
               value: {{ $val | quote }}
             {{- end }}

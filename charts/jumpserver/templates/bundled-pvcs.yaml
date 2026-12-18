@@ -2,19 +2,27 @@
 {{- range $id, $parent := dict "kael" "koko" "magnus" "razor" "nec" "razor" }}
 {{- $component := index $.Values $parent }}
 {{- $p := include "jumpserver.bundledPersistence" (dict "root" $ "id" $id "parent" $parent) | fromYaml }}
+{{- $claim := printf "%s-jms-%s-data" (include "jumpserver.fullname" $) $id }}
+{{- $persistence := deepCopy $p }}
+{{- if not $persistence.storageClassName }}
+{{- $_ := set $persistence "storageClassName" $component.persistence.storageClassName }}
+{{- end }}
+{{- $storageClassName := include "jumpserver.storageClass" (dict "root" $ "claim" $claim "persistence" $persistence) | trim }}
 {{- $enabled := ternary $.Values.koko.kaelEnabled $.Values.xpack.enabled (eq $id "kael") }}
 {{- if and $component.enabled $enabled (not $p.existingClaim) }}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: {{ include "jumpserver.fullname" $ }}-jms-{{ $id }}-data
+  name: {{ $claim }}
   labels:
     {{- include "jumpserver.labels" $ | nindent 4 }}
   annotations:
     helm.sh/resource-policy: keep
 spec:
-  storageClassName: {{ $.Values.global.storageClass | default $p.storageClassName | default $component.persistence.storageClassName | quote }}
+{{- with $storageClassName }}
+  storageClassName: {{ . | quote }}
+{{- end }}
   accessModes: {{ $p.accessModes | default $component.persistence.accessModes | toJson }}
   resources:
     requests:

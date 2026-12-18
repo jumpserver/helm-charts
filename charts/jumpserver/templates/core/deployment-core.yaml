@@ -131,7 +131,11 @@ spec:
                   fieldPath: status.podIP
               {{- end }}
             {{- end }}
-            {{- $env := .env }}
+            {{- with include "jumpserver.domains" $ }}
+            - name: DOMAINS
+              value: {{ . | quote }}
+            {{- end }}
+            {{- $env := omit (default dict .env) "DOMAINS" }}
             {{- if $.Values.ansibleExecutor.enabled }}
             {{- $env = omit $env "ANSIBLE_EXECUTOR_HOST" "ANSIBLE_EXECUTOR_PORT" "ANSIBLE_EXECUTOR_GATEWAY_HOST" }}
             {{- end }}

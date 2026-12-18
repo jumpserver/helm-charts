@@ -24,7 +24,7 @@ For the chart version and the matching JumpServer version, see [Chart.yaml](http
 | Helm | 3.0+ |
 | Database | PostgreSQL (default) or MySQL, reachable from the cluster |
 | Cache | Redis, or Redis Sentinel |
-| Storage | A `ReadWriteMany` capable StorageClass, named `jumpserver-data` by default |
+| Storage | A `ReadWriteMany` capable StorageClass, or the cluster default one |
 | Ingress | An Ingress controller (Ingress is enabled by default), or LoadBalancer / NodePort |
 
 > The chart does not deploy the database, Redis, or the StorageClass. Prepare them beforehand. See the [chart documentation](https://github.com/jumpserver/helm-charts/blob/main/charts/jumpserver/README.md) for all storage, database, and Redis options.
@@ -60,7 +60,7 @@ Example:
 
 ```yaml
 global:
-  storageClass: jumpserver-data
+  storageClass: ""
 
 core:
   config:

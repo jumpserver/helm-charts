@@ -1,4 +1,5 @@
 {{- if and .Values.xpack.enabled .Values.video.enabled (not .Values.video.persistence.existingClaim)}}
+{{- $storageClassName := include "jumpserver.storageClass" (dict "root" $ "claim" (printf "%s-jms-video-data" (include "jumpserver.fullname" $)) "persistence" .Values.video.persistence) | trim }}
 {{- with .Values.video }}
 {{- $fullName := include "jumpserver.fullname" $ }}
 
@@ -26,5 +27,7 @@ spec:
     requests:
       storage: {{ .persistence.size | quote }}
       {{- end }}
-  storageClassName: {{ include "jumpserver.video.storageClass" . }}
+  {{- with $storageClassName }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
 {{- end }}
