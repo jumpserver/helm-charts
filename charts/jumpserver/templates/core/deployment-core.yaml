@@ -152,7 +152,7 @@ spec:
           {{- end }}
           {{- with .startupProbe }}
           startupProbe:
-            {{- include "jumpserver.healthProbe" (dict "probe" .) | nindent 12 }}
+            {{- include "jumpserver.healthProbe" (dict "probe" . "defaultHandler" "httpGet") | nindent 12 }}
           {{- end }}
           {{- with .livenessProbe }}
           livenessProbe:
@@ -163,11 +163,11 @@ spec:
                 - -ec
                 - 'check "http://localhost:${HTTP_LISTEN_PORT}/api/health/" && bash /opt/jumpserver/utils/check_celery.sh'
             {{- end }}
-            {{- include "jumpserver.healthProbe" (dict "probe" .) | nindent 12 }}
+            {{- include "jumpserver.healthProbe" (dict "probe" . "defaultHandler" "httpGet") | nindent 12 }}
           {{- end }}
           {{- with .readinessProbe }}
           readinessProbe:
-            {{- include "jumpserver.healthProbe" (dict "probe" .) | nindent 12 }}
+            {{- include "jumpserver.healthProbe" (dict "probe" . "defaultHandler" "httpGet") | nindent 12 }}
           {{- end }}
           resources:
             {{- toYaml .resources | nindent 12 }}

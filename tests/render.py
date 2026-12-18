@@ -39,6 +39,10 @@ def pod(objects, name):
     return objects["Deployment", "sample-jumpserver-" + name]["spec"]["template"]["spec"]
 
 
+def probe_handlers(probe):
+    return [handler for handler in ("httpGet", "tcpSocket", "exec", "grpc") if handler in probe]
+
+
 def nginx(objects):
     return objects["ConfigMap", "sample-jumpserver-jms-web"]["data"]["default.conf"]
 
@@ -119,6 +123,46 @@ assert all(img.startswith("mirror.test/") for img in images(custom))
 assert pod(custom, "jms-xrdp") and "/razor/" not in nginx(custom) and "/kael/" not in nginx(custom)
 assert all(not name.endswith(("-executor", "-razor", "-video", "-kael-data", "-nec-data", "-magnus-data"))
            for _, name in custom)
+for objects, component, handler in [
+    (ce, "jms-koko", "httpGet"),
+    (ee, "jms-razor", "httpGet"),
+    (ee, "jms-video", "httpGet"),
+    (custom, "jms-xrdp", "tcpSocket"),
+]:
+    container = pod(objects, component)["containers"][0]
+    assert probe_handlers(container["livenessProbe"]) == [handler], component
+    assert probe_handlers(container["readinessProbe"]) == [handler], component
+    assert container["readinessProbe"] == container["livenessProbe"], component
+probes = render("--set", "xpack.enabled=true,xrdp.enabled=true,"
+                "koko.livenessProbe.tcpSocket.port=web,"
+                "razor.livenessProbe.tcpSocket.port=web,"
+                "video.livenessProbe.tcpSocket.port=web,"
+                "xrdp.livenessProbe.httpGet.path=/healthz,xrdp.livenessProbe.httpGet.port=rdp")
+for component, handler in [
+    ("jms-koko", "tcpSocket"),
+    ("jms-razor", "tcpSocket"),
+    ("jms-video", "tcpSocket"),
+    ("jms-xrdp", "httpGet"),
+]:
+    container = pod(probes, component)["containers"][0]
+    for probe_name in ("livenessProbe", "readinessProbe"):
+        assert probe_handlers(container[probe_name]) == [handler], (component, probe_name)
+        assert container[probe_name]["initialDelaySeconds"] == 10, (component, probe_name)
+    assert container["readinessProbe"] == container["livenessProbe"], component
+assert pod(probes, "jms-xrdp")["containers"][0]["livenessProbe"]["httpGet"]["path"] == "/healthz"
+other_handlers = render("--set", "xpack.enabled=true,xrdp.enabled=true,"
+                        "koko.livenessProbe.grpc.port=50051,"
+                        "xrdp.livenessProbe.exec.command[0]=/bin/true")
+for component, handler in [("jms-koko", "grpc"), ("jms-xrdp", "exec")]:
+    container = pod(other_handlers, component)["containers"][0]
+    assert probe_handlers(container["livenessProbe"]) == [handler], component
+    assert probe_handlers(container["readinessProbe"]) == [handler], component
+single_web = render("--set", "core.enabled=false")
+web = pod(single_web, "jms-web")["containers"][0]
+assert web["livenessProbe"]["httpGet"]["path"] == "/web/health/"
+assert web["readinessProbe"]["httpGet"]["path"] == "/web/health/"
+web_override = render("--set", "core.enabled=false,web.readinessProbe.tcpSocket.port=web")
+assert probe_handlers(pod(web_override, "jms-web")["containers"][0]["readinessProbe"]) == ["tcpSocket"]
 old = render("--set", "xpack.enabled=true,magnus.persistence.existingClaim=old-magnus,nec.persistence.subPath=old,"
              "core.livenessProbe.tcpSocket.port=web,ansibleExecutor.persistence.existingClaim=identity")
 assert "old-magnus" in str(pod(old, "jms-razor")["volumes"])

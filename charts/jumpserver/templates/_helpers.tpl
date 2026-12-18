@@ -189,12 +189,20 @@ Define JumpServer StorageClass.
 {{- end -}}
 {{- end -}}
 
-{{/* A custom handler replaces the default HTTP handler when Helm merges values. */}}
+{{/* A custom handler replaces the default handler when Helm merges values. */}}
 {{- define "jumpserver.healthProbe" -}}
 {{- $probe := deepCopy .probe -}}
-{{- if or $probe.exec $probe.tcpSocket $probe.grpc -}}
-  {{- $_ := unset $probe "httpGet" -}}
-{{- else if and .localOnly $probe.httpGet (eq $probe.httpGet.path "/api/health/") -}}
+{{- $defaultHandler := default "httpGet" .defaultHandler -}}
+{{- $customHandlers := list -}}
+{{- range $handler := list "httpGet" "tcpSocket" "exec" "grpc" -}}
+  {{- if and $probe (ne $handler $defaultHandler) (index $probe $handler) -}}
+    {{- $customHandlers = append $customHandlers $handler -}}
+  {{- end -}}
+{{- end -}}
+{{- if $customHandlers -}}
+  {{- $_ := unset $probe $defaultHandler -}}
+{{- end -}}
+{{- if and .localOnly $probe.httpGet (eq $probe.httpGet.path "/api/health/") -}}
   {{- $_ := set $probe.httpGet "path" "/web/health/" -}}
 {{- end -}}
 {{- toYaml $probe -}}
