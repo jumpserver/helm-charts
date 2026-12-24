@@ -5,6 +5,25 @@ entries:
       category: Application
       licenses: GPL-3.0
     apiVersion: v2
+    appVersion: v5.4.0
+    created: "2026-12-24T10:00:09.976619013Z"
+    description: A Helm chart for Deploying Jumpserver on Kubernetes
+    digest: d6d4122a5c7c0186c22ab0faafe59341cc920f0ef011d4eca9886fdeb71be2f5
+    home: https://jumpserver.org
+    icon: https://jumpserver.org/images/logo/favicon.ico
+    maintainers:
+    - name: FIT2CLOUD, Inc. All Rights Reserved.
+      url: https://github.com/jumpserver/helm-charts
+    name: jumpserver
+    sources:
+    - https://github.com/jumpserver/helm-charts/tree/main/charts/jumpserver
+    urls:
+    - https://github.com/jumpserver/helm-charts/releases/download/jumpserver-v5.4.0/jumpserver-v5.4.0.tgz
+    version: v5.4.0
+  - annotations:
+      category: Application
+      licenses: GPL-3.0
+    apiVersion: v2
     appVersion: v5.3.0
     created: "2026-12-16T02:31:32.814441686Z"
     description: A Helm chart for Deploying Jumpserver on Kubernetes
@@ -2453,4 +2472,4 @@ entries:
     urls:
     - https://github.com/wojiushixiaobai/helm-charts/releases/download/jumpserver-2.16.3/jumpserver-2.16.3.tgz
     version: 2.16.3
-generated: "2026-12-16T02:31:32.814743821Z"
+generated: "2026-12-24T10:00:09.977098829Z"
