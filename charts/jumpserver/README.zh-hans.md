@@ -186,7 +186,7 @@ kubectl -n jumpserver port-forward svc/jms-k8s-jumpserver-jms-koko 2222:2222
 
 ### ServiceAccount
 
-**单节点企业版授权**需要包含 `init-hardware` 的配套 JDMC 镜像、可读的节点 DMI 标识和[递归只读挂载](https://kubernetes.io/docs/concepts/storage/volumes/#recursive-read-only-mounts)支持（Kubernetes 1.30 起提供，1.33 起稳定，需 Linux 5.12 及以上和配套运行时）。`jdmc-node-identity` 初始化容器以 root 运行，将宿主机 `/` 递归只读挂载到 `/host`。该容器仍可读取主机敏感文件，请使用可信镜像并检查集群准入策略。常驻服务以非 root 身份通过只读内存卷读取指纹。旧机器码不兼容，更换硬件或调度到其他节点后可能需要重新签发许可证。
+**企业版授权**使用支持 v2 机器码的 JDMC 镜像。机器码仅取决于 Namespace UID 和 Kubernetes API 证书验证链末端 CA 的公钥。Pod 跨节点调度时机器码保持不变，JDMC 无需挂载宿主机目录。请同步升级 Chart 和 JDMC 镜像。使用 v3 许可证的用户需按 v2 机器码重新申请许可证。
 
 启用 `xpack.enabled=true` 时请部署配套 V5 镜像。宿主机安装器从共用的 `jdmc` 镜像提取 `/dist`，K8s 使用镜像默认入口启动授权服务。独立的 JDMC 授权容器通过 HTTPS 9898 提供原有单点登录和授权功能。仅 JDMC 的专用 ServiceAccount 读取当前 Namespace。安装者需要创建 ClusterRole 和 ClusterRoleBinding 的权限。Core 的初始化容器解析 `jdmc.host.internal`。可设置 `xpack.licenseImage` 和 `xpack.licenseExistingClaim`。默认创建 1 GiB 独立卷，卸载后保留。Helm 升级时通过 lookup 复用原 Secret。离线渲染及 GitOps 请配置 `xpack.licenseExistingSecret`，包含 `callback-ca.crt`、`tls.crt`、`tls.key`、`session-secret`、`enrollment-secret`、`node-name`、`port`，证书 SAN 为 `jdmc.host.internal`，端口为 9898。
 
