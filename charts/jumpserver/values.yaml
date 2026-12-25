@@ -211,6 +211,9 @@ koko:
     app.jumpserver.org/name: jms-koko
 
   config:
+    # Shared secret for KoKo Redis connect ticket encryption and Lion CookieStore.
+    # Defaults to a deterministic SHA-256 derived from core.config.secretKey.
+    sessionCookieSecret: ""
     log:
       level: ERROR
 
