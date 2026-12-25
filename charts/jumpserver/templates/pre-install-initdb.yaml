@@ -39,7 +39,15 @@ spec:
           command:
             - /bin/bash
             - "-c"
-            - ./jms upgrade_db
+            - ./jms prepare
+          {{- if or $.Release.IsUpgrade .persistence.existingClaim }}
+          volumeMounts:
+            - mountPath: "/opt/jumpserver/data"
+              name: "jms-core-data"
+              {{- if .persistence.subPath }}
+              subPath: {{ .persistence.subPath | quote }}
+              {{- end }}
+          {{- end }}
           env:
             - name: SECRET_KEY
               value: {{ required "A valid secretKey is required!" .config.secretKey | quote }}
@@ -86,6 +94,16 @@ spec:
               value: {{ $val | quote }}
             {{- end }}
       restartPolicy: Never
+      {{- if or $.Release.IsUpgrade .persistence.existingClaim }}
+      volumes:
+        - name: "jms-core-data"
+          persistentVolumeClaim:
+            {{- if .persistence.existingClaim }}
+            claimName: {{ .persistence.existingClaim | quote }}
+            {{- else }}
+            claimName: '{{ $fullName }}-jms-core-data'
+            {{- end }}
+      {{- end }}
       {{- with .nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

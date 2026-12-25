@@ -92,6 +92,13 @@ core:
 
   replicaCount: 1
 
+  # Set to true when the pre-install/pre-upgrade hook Job handles `./jms prepare`
+  # so multi-replica Core Pods skip redundant migrations, collectstatic and cache flushes.
+  # On fresh installs without core.persistence.existingClaim, the chart PVC does not exist
+  # during pre-install, so Core still runs `./jms prepare` (serialized by distributed lock)
+  # and SKIP_PREPARE takes effect on upgrades or when existingClaim is set.
+  skipPrepare: false
+
   image:
     registry: docker.io
     pullPolicy: IfNotPresent
