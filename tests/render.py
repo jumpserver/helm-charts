@@ -156,4 +156,11 @@ assert "old-magnus" in str(pod(old, "jms-razor")["volumes"])
 assert ("PersistentVolumeClaim", "sample-jumpserver-jms-magnus-data") not in old
 assert "exec" not in pod(old, "jms-core")["containers"][0]["livenessProbe"]
 assert "identity" in str(pod(old, "jms-core")["volumes"])
+import hashlib
+expected_koko_secret = hashlib.sha256(b"koko-session-cookie:fixture").hexdigest()
+default_secret_env = [e for e in pod(ce, "jms-koko")["containers"][0]["env"] if e["name"] == "SESSION_COOKIE_SECRET"]
+assert default_secret_env == [{"name": "SESSION_COOKIE_SECRET", "value": expected_koko_secret}], default_secret_env
+custom_secret = render("--set", "koko.config.sessionCookieSecret=explicit-secret,koko.env.SESSION_COOKIE_SECRET=dup-secret")
+custom_secret_env = [e for e in pod(custom_secret, "jms-koko")["containers"][0]["env"] if e["name"] == "SESSION_COOKIE_SECRET"]
+assert custom_secret_env == [{"name": "SESSION_COOKIE_SECRET", "value": "explicit-secret"}], custom_secret_env
 print("CE, offline EE, component switches and upgrade overrides passed")
