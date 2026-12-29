@@ -284,7 +284,7 @@ koko:
   persistence:
     storageClassName: jumpserver-data
     accessModes:
-      - ReadWriteMany
+      - ReadWriteOnce
     size: 10Gi
     annotations:
       "helm.sh/resource-policy": keep

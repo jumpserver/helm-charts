@@ -1,8 +1,8 @@
 {{- /* The bundled processes still use independent data directories. */ -}}
-{{- range $id, $parent := dict "kael" "koko" "magnus" "razor" "nec" "razor" }}
+{{- range $id, $parent := dict "magnus" "razor" "nec" "razor" }}
 {{- $component := index $.Values $parent }}
 {{- $p := include "jumpserver.bundledPersistence" (dict "root" $ "id" $id "parent" $parent) | fromYaml }}
-{{- $enabled := ternary $.Values.koko.kaelEnabled $.Values.xpack.enabled (eq $id "kael") }}
+{{- $enabled := $.Values.xpack.enabled }}
 {{- if and $component.enabled $enabled (not $p.existingClaim) }}
 ---
 apiVersion: v1

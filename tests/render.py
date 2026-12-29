@@ -15,7 +15,8 @@ def render(*flags):
     docs = [d for d in yaml.safe_load_all(subprocess.check_output(cmd)) if d]
     objects = {(d["kind"], d["metadata"]["name"]): d for d in docs}
     assert len(objects) == len(docs)
-    pods = [d["spec"]["template"] for d in docs if d["kind"] == "Deployment"]
+    workloads = [d for d in docs if d["kind"] in ("Deployment", "StatefulSet")]
+    pods = [d["spec"]["template"] for d in workloads]
     for d in docs:
         if d["kind"] == "Service":
             spec = d["spec"]
@@ -25,9 +26,10 @@ def render(*flags):
             for port in spec["ports"]:
                 if isinstance(port.get("targetPort"), str):
                     assert any(p["name"] == port["targetPort"] for p in ports), port
-    for pod in pods:
-        spec = pod["spec"]
-        volumes = {v["name"]: v for v in spec.get("volumes", [])}
+    for workload in workloads:
+        spec = workload["spec"]["template"]["spec"]
+        volumes = {v["name"] for v in spec.get("volumes", [])}
+        volumes |= {v["metadata"]["name"] for v in workload["spec"].get("volumeClaimTemplates", [])}
         for c in spec.get("initContainers", []) + spec["containers"]:
             assert all(m["name"] in volumes for m in c.get("volumeMounts", []))
             env = [e["name"] for e in c.get("env") or []]
@@ -36,7 +38,11 @@ def render(*flags):
 
 
 def pod(objects, name):
-    return objects["Deployment", "sample-jumpserver-" + name]["spec"]["template"]["spec"]
+    for kind in ("Deployment", "StatefulSet"):
+        key = (kind, "sample-jumpserver-" + name)
+        if key in objects:
+            return objects[key]["spec"]["template"]["spec"]
+    raise KeyError(name)
 
 
 def probe_handlers(probe):
@@ -48,12 +54,12 @@ def nginx(objects):
 
 
 def images(objects):
-    return {c["image"] for (kind, _), obj in objects.items() if kind in ("Deployment", "Job")
+    return {c["image"] for (kind, _), obj in objects.items() if kind in ("Deployment", "StatefulSet", "Job")
             for key in ("initContainers", "containers") for c in obj["spec"]["template"]["spec"].get(key, [])}
 
 
 ce = render()
-assert not any("hostPath" in v for (kind, _), obj in ce.items() if kind == "Deployment"
+assert not any("hostPath" in v for (kind, _), obj in ce.items() if kind in ("Deployment", "StatefulSet")
                for v in obj["spec"]["template"]["spec"].get("volumes", []))
 assert {s.split("/")[-1].split(":")[0] for s in images(ce)} == {"core", "koko", "web", "ansible-executor"}
 assert "/jdmc/" not in nginx(ce) and "/kael/" in nginx(ce)
@@ -61,14 +67,18 @@ ee = render("--kube-version", "1.20.0", "-f", str(ROOT / "examples/rc13-k3s.yaml
 expected = {f"docker.io/jumpserver/{app}:{TAG}-ee" for app in
             ("core", "koko", "web", "razor", "jdmc", "video-worker")}
 assert images(ee) == expected | {f"docker.io/jumpserver/ansible-executor:{TAG}"}
-assert sum(k == "Deployment" for k, _ in ee) == 7
+assert sum(k in ("Deployment", "StatefulSet") for k, _ in ee) == 7
 assert all(s not in nginx(ee) for s in ["jms-chen", "jms-facelive", "location /chen/"])
 assert all(s in nginx(ee) for s in ["/koko/", "/kael/", "/jdmc/", "/razor/"])
 for (kind, name), obj in ee.items():
     if kind == "PersistentVolumeClaim":
         assert obj["spec"]["accessModes"] == ["ReadWriteOnce"]
         assert obj["spec"]["storageClassName"] == "local-path"
-    if kind in ("Deployment", "Job"):
+    if kind == "StatefulSet":
+        for vct in obj["spec"].get("volumeClaimTemplates", []):
+            assert vct["spec"]["accessModes"] == ["ReadWriteOnce"]
+            assert vct["spec"]["storageClassName"] == "local-path"
+    if kind in ("Deployment", "StatefulSet", "Job"):
         spec = obj["spec"]["template"]["spec"]
         for c in spec.get("initContainers", []) + spec["containers"]:
             assert c["imagePullPolicy"] == "Never"
@@ -156,4 +166,25 @@ assert "old-magnus" in str(pod(old, "jms-razor")["volumes"])
 assert ("PersistentVolumeClaim", "sample-jumpserver-jms-magnus-data") not in old
 assert "exec" not in pod(old, "jms-core")["containers"][0]["livenessProbe"]
 assert "identity" in str(pod(old, "jms-core")["volumes"])
+koko_sts = ce["StatefulSet", "sample-jumpserver-jms-koko"]
+assert koko_sts["spec"]["serviceName"] == "sample-jumpserver-jms-koko-headless"
+assert ce["Service", "sample-jumpserver-jms-koko-headless"]["spec"]["clusterIP"] == "None"
+assert {v["metadata"]["name"] for v in koko_sts["spec"]["volumeClaimTemplates"]} == {"jms-koko-data", "kael-data"}
+assert ("PersistentVolumeClaim", "sample-jumpserver-jms-koko-data") not in ce
+assert ("PersistentVolumeClaim", "sample-jumpserver-jms-kael-data") not in ce
+koko_multi = render("--set", "koko.replicaCount=2,koko.kaelEnabled=false")
+koko_multi_sts = koko_multi["StatefulSet", "sample-jumpserver-jms-koko"]
+assert koko_multi_sts["spec"]["replicas"] == 2
+assert {v["metadata"]["name"] for v in koko_multi_sts["spec"]["volumeClaimTemplates"]} == {"jms-koko-data"}
+koko_env = {e["name"]: e for e in pod(koko_multi, "jms-koko")["containers"][0]["env"]}
+assert koko_env["POD_NAME"]["valueFrom"]["fieldRef"]["fieldPath"] == "metadata.name"
+assert koko_env["NAME"]["value"] == "[KoKo]-$(POD_NAME)"
+assert "ISOLATE_INSTANCE_DATA" not in koko_env
+koko_shared = render("--set", "koko.persistence.existingClaim=shared-koko,koko.env.POD_NAME=ignored")
+koko_shared_sts = koko_shared["StatefulSet", "sample-jumpserver-jms-koko"]
+assert [v["metadata"]["name"] for v in koko_shared_sts["spec"]["volumeClaimTemplates"]] == ["kael-data"]
+assert any(v["name"] == "jms-koko-data" and v["persistentVolumeClaim"]["claimName"] == "shared-koko"
+           for v in pod(koko_shared, "jms-koko")["volumes"])
+koko_shared_env = {e["name"]: e for e in pod(koko_shared, "jms-koko")["containers"][0]["env"]}
+assert koko_shared_env["ISOLATE_INSTANCE_DATA"]["value"] == "true"
 print("CE, offline EE, component switches and upgrade overrides passed")
