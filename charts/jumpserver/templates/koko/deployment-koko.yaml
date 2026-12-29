@@ -84,6 +84,8 @@ spec:
             {{- end }}
             - name: SHARE_ROOM_TYPE
               value: "redis"
+            - name: SESSION_COOKIE_SECRET
+              value: {{ .config.sessionCookieSecret | default (printf "koko-session-cookie:%s" $.Values.core.config.secretKey | sha256sum) | quote }}
             {{- if include "jumpserver.sentinel.hosts" $ }}
             - name: REDIS_SENTINEL_HOSTS
               value: {{ include "jumpserver.sentinel.hosts" $ | quote }}
@@ -108,7 +110,7 @@ spec:
             - name: REDIS_PASSWORD
               value: {{ include "jumpserver.redis.password" $ | quote }}
             {{- end }}
-            {{- $env := omit .env "KAEL_ENABLED" "KAEL_HTTP_PORT" "WEB_PROXY_PORT" }}
+            {{- $env := omit .env "KAEL_ENABLED" "KAEL_HTTP_PORT" "WEB_PROXY_PORT" "SESSION_COOKIE_SECRET" }}
             {{- if not $.Values.xpack.enabled }}{{- $_ := unset $env "ENABLE_VIDEO_WORKER" }}{{- end }}
             {{- range $key, $val := $env }}
             - name: {{ $key }}
