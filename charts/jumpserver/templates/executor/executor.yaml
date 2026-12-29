@@ -75,6 +75,19 @@ spec:
           volumeMounts:
             - name: identity
               mountPath: /identity
+        # The runtime emptyDir is a tmpfs mounted with mode 1777 by default.
+        # sshd's StrictModes rejects any parent of an authorized_keys file that
+        # is world-writable, so public key logins for jms-* users fail until
+        # /run is tightened to 0755.
+        - name: fix-run-mode
+          image: {{ $image | quote }}
+          imagePullPolicy: {{ $policy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+          command: ["/bin/sh", "-ec", "chmod 755 /run"]
+          volumeMounts:
+            - name: runtime
+              mountPath: /run
       containers:
         - name: ansible-executor
           image: {{ $image | quote }}
