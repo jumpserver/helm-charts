@@ -156,4 +156,28 @@ assert "old-magnus" in str(pod(old, "jms-razor")["volumes"])
 assert ("PersistentVolumeClaim", "sample-jumpserver-jms-magnus-data") not in old
 assert "exec" not in pod(old, "jms-core")["containers"][0]["livenessProbe"]
 assert "identity" in str(pod(old, "jms-core")["volumes"])
+init_job = ce["Job", "sample-jumpserver-jms-init-db"]["spec"]["template"]["spec"]
+assert init_job["containers"][0]["command"] == ["/bin/bash", "-c", "./jms prepare"]
+assert not init_job["containers"][0].get("volumeMounts")
+assert not init_job.get("volumes")
+assert not any(e["name"] == "SKIP_PREPARE" for e in pod(ce, "jms-core")["containers"][0]["env"])
+fresh_skip = render("--set", "core.skipPrepare=true,core.env.SKIP_PREPARE=false")
+fresh_skip_env = [e for e in pod(fresh_skip, "jms-core")["containers"][0]["env"] if e["name"] == "SKIP_PREPARE"]
+assert fresh_skip_env == [{"name": "SKIP_PREPARE", "value": "false"}], fresh_skip_env
+upgrade_skip = render("--is-upgrade", "--set", "core.skipPrepare=true,core.env.SKIP_PREPARE=false")
+upgrade_job = upgrade_skip["Job", "sample-jumpserver-jms-init-db"]["spec"]["template"]["spec"]
+assert any(m["mountPath"] == "/opt/jumpserver/data" and m["name"] == "jms-core-data"
+           for m in upgrade_job["containers"][0]["volumeMounts"])
+assert any(v["name"] == "jms-core-data" and v["persistentVolumeClaim"]["claimName"] == "sample-jumpserver-jms-core-data"
+           for v in upgrade_job["volumes"])
+assert [e for e in pod(upgrade_skip, "jms-core")["containers"][0]["env"] if e["name"] == "SKIP_PREPARE"] == [
+    {"name": "SKIP_PREPARE", "value": "true"}
+]
+existing_skip = render("--set", "core.persistence.existingClaim=shared-core-data,core.skipPrepare=true,core.env.SKIP_PREPARE=false")
+existing_job = existing_skip["Job", "sample-jumpserver-jms-init-db"]["spec"]["template"]["spec"]
+assert any(v["name"] == "jms-core-data" and v["persistentVolumeClaim"]["claimName"] == "shared-core-data"
+           for v in existing_job["volumes"])
+assert [e for e in pod(existing_skip, "jms-core")["containers"][0]["env"] if e["name"] == "SKIP_PREPARE"] == [
+    {"name": "SKIP_PREPARE", "value": "true"}
+]
 print("CE, offline EE, component switches and upgrade overrides passed")

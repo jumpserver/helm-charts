@@ -131,7 +131,15 @@ spec:
                   fieldPath: status.podIP
               {{- end }}
             {{- end }}
+            {{- $skipPrepare := and .skipPrepare (or $.Release.IsUpgrade .persistence.existingClaim) }}
+            {{- if $skipPrepare }}
+            - name: SKIP_PREPARE
+              value: "true"
+            {{- end }}
             {{- $env := .env }}
+            {{- if $skipPrepare }}
+            {{- $env = omit $env "SKIP_PREPARE" }}
+            {{- end }}
             {{- if $.Values.ansibleExecutor.enabled }}
             {{- $env = omit $env "ANSIBLE_EXECUTOR_HOST" "ANSIBLE_EXECUTOR_PORT" "ANSIBLE_EXECUTOR_GATEWAY_HOST" }}
             {{- end }}
